@@ -1637,10 +1637,6 @@ html {background:var(--fr-mobile-theme)}
     -webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px);
     -webkit-mask-image:var(--island-fade);mask-image:var(--island-fade);
   }
-  /* Match the app surface so the masked blur has no visible side edges. */
-  #finrate .fr-screen[data-core]:not([data-core=home])::after {
-    background:color-mix(in srgb,var(--bg) 35%,transparent);
-  }
   #finrate .fr-bottom-nav {
     background:color-mix(in srgb,var(--panel) 96%,transparent);
   }
