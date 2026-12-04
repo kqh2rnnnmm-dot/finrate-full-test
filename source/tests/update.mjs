@@ -8,7 +8,7 @@ import {chromium} from 'playwright';
 import binary from '@sparticuz/chromium';
 import {scope,serveFixture,fixture} from './fixture-server.mjs';
 
-const oldReleases={legacy:'0097d580584a6456f9ec9453d613bb17a420bbd2',published:'8fd14ef2dd5951069b03022751cf076738da8819',previous:'0a0fd28c7db8f2e50361b34ff4776f5a2d210cc6',test14:'0487f7493bfa057d0923c0b457d551f0019f84cf'};
+const oldReleases={legacy:'0097d580584a6456f9ec9453d613bb17a420bbd2',published:'8fd14ef2dd5951069b03022751cf076738da8819',previous:'0a0fd28c7db8f2e50361b34ff4776f5a2d210cc6',test14:'0487f7493bfa057d0923c0b457d551f0019f84cf',test16:'dd315103da45e441441d4a8a041962a862c84fff'};
 const work=await mkdtemp(join(tmpdir(),'finrate-update-'));
 const results=process.env.FINRATE_UPDATE_SCREENSHOTS || 'verification/visual-patch';
 const readBuild=async path=>JSON.parse((await readFile(join(path,'sw.js'),'utf8')).match(/const build = (.*);/)[1]);
@@ -25,12 +25,12 @@ assert.notEqual(B.id,A.id);
 let served='A';
 let incomplete=false;
 const oldBytes=new Map();
-const mime={html:'text/html; charset=utf-8',js:'application/javascript',css:'text/css',png:'image/png',webmanifest:'application/manifest+json'};
+const mime={html:'text/html; charset=utf-8',js:'application/javascript',css:'text/css',png:'image/png',webp:'image/webp',webmanifest:'application/manifest+json'};
 const server=createServer(async(req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
   if(serveFixture(path,res))return;
   const name=path.slice(scope.length)||'index.html';
-  if(!path.startsWith(scope)||!/^[a-z0-9-]+\.(html|js|css|png|webmanifest)$/.test(name))return res.writeHead(404).end();
+  if(!path.startsWith(scope)||!/^[a-z0-9-]+\.(html|js|css|png|webp|webmanifest)$/.test(name))return res.writeHead(404).end();
   try{
     if(incomplete&&name==='styles-'+B.id+'.css')return res.writeHead(503).end();
     const revision=oldReleases[served],key=served+'/'+name;
@@ -62,6 +62,14 @@ async function coherent(page,info){
   assert.equal(await page.locator('script[src]').getAttribute('src'),'./app-'+info.id+'.js');
   assert.equal(await page.locator('link[rel=stylesheet]').getAttribute('href'),'./styles-'+info.id+'.css');
 }
+async function report(page,action){
+  await button(page,'Сводка').click();
+  const current=page.locator('[data-section-action=trend-month][aria-current]');
+  if(await current.getAttribute('aria-pressed')!=='true')await current.click();
+  await page.locator('[data-section-action=trend-summary]').click();
+  await page.locator('.fr-drawer-handle').click();
+  await page.locator('[data-section-action='+action+']').click();
+}
 async function record(page,n,category,account,{legacy=false}={}){
   await page.locator('[data-entry=income]').click();
   if(!legacy&&await button(page,'Другой доход').isVisible()){
@@ -87,7 +95,7 @@ try{
   await ready(page);await button(page,'Сводка').waitFor();await noOffer(page);
   await shot(page,'V12-clean-home');
   await button(page,'Сводка').click();
-  await page.getByText('0 ₽',{exact:true}).first().waitFor();
+  await page.getByRole('heading',{name:'Доходы и расходы по месяцам'}).waitFor();
   await shot(page,'V12-clean-summary');
   const empty=await fixture(page,url);
   assert.deepEqual([empty.accounts,empty.operations,empty.events,empty.goals,empty.plans,empty.payments],[[],[],[],[],[],[]]);
@@ -159,9 +167,7 @@ try{
   await coherent(other,B);
   await context.setOffline(true);
   await page.reload();await button(page,'Сводка').waitFor();await coherent(page,B);await noOffer(page);
-  await button(page,'Сводка').click();
-  await button(page,'Ещё').click();
-  await page.locator('[data-section-action=received]').click();
+  await report(page,'received');
   assert.match(await page.locator('[data-operation]').innerText(),/32/);
   await context.setOffline(false);
   await page.goto(url);
@@ -225,12 +231,13 @@ try{
   await goalsPage.getByText('Планы и отчёты',{exact:true}).click();
   await goalButton('Накопления').click();
   await goalButton('Ещё').click();
-  await goalButton('История накоплений').click();
+  await goalsPage.locator('[data-section-action=goal-history]').click();
   for(const [id,status,amount] of [['holiday','Накоплено и потрачено','50 000'],['notebook','Накоплено','10 000']]){
     await goalsPage.locator(`[data-section-action=closed-goal][data-id=${id}]`).click();
     const total=goalsPage.locator('.fr-goal-total');
     assert.ok((await total.innerText()).replace(/\s/g,' ').includes(amount));
-    assert.ok((await total.innerText()).includes(status+' · 19 нояб. 2026'));
+    const details=(await total.innerText()).replace(/\s+/g,' ');
+    assert.ok(details.includes(status)&&details.includes('19 нояб. 2026'),details);
     assert.equal(await goalsPage.locator('[data-closed-expenses]').count(),0);
     await goalButton('Назад').click();
   }
@@ -254,8 +261,7 @@ try{
   await coherent(creditPage,A);
   assert.deepEqual(await fixture(creditPage,url),priorCredit);
   await creditPage.goto(url);
-  await button(creditPage,'Сводка').click();
-  await button(creditPage,'Ещё').click();
+  await report(creditPage,'summary-more');
   await creditPage.locator('[data-section-action=summary-accounts]').click();
   for(const [id,amount] of [['sample-credit','100 000'],['sample-zero','50 000']]){
     const card=creditPage.locator(`[data-section-action=account][data-id=${id}]`);
@@ -267,6 +273,33 @@ try{
   }
   await upgradeCredit.close();
   console.log('PASS test.14 upgrade: balances, credit limits, debt and own funds are preserved');
+
+  served='test16';
+  const liveContext=await browser.newContext(options);
+  const live=await liveContext.newPage();
+  await live.clock.setFixedTime(new Date('2026-11-25T12:00:00Z'));
+  await fixture(live,url,'visual');
+  await live.goto(url);
+  await ready(live);
+  assert.equal(await root(live).getAttribute('data-release'),'0.2.0-test.16');
+  const liveBefore=await fixture(live,url);
+  await live.goto(url);
+  served='A';
+  await update(live);
+  await live.getByText('Доступна версия '+A.release+' · '+A.id.slice(0,8),{exact:true}).waitFor();
+  await button(live,'Обновить').click();
+  await live.getByText('Обновлено до '+A.release+' · '+A.id.slice(0,8),{exact:true}).waitFor();
+  await coherent(live,A);
+  assert.deepEqual(await fixture(live,url),liveBefore);
+  await live.goto(url);
+  await ready(live);
+  await liveContext.setOffline(true);
+  await live.reload();
+  await coherent(live,A);
+  await button(live,'План').click();
+  await live.getByRole('heading',{name:'План',exact:true}).waitFor();
+  await liveContext.close();
+  console.log('PASS test.16 upgrade: application data unchanged and new interface opens offline');
 
   for(const ownData of [false,true]){
     served='legacy';

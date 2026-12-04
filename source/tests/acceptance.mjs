@@ -7,7 +7,7 @@ import {scope,serveFixture,fixture} from './fixture-server.mjs';
 
 const reference=process.env.FINRATE_REFERENCES;
 const results=process.env.FINRATE_SCREENSHOTS || 'verification/screens';
-const mime={html:'text/html; charset=utf-8',js:'application/javascript',css:'text/css',png:'image/png',webmanifest:'application/manifest+json'};
+const mime={html:'text/html; charset=utf-8',js:'application/javascript',css:'text/css',png:'image/png',webp:'image/webp',webmanifest:'application/manifest+json'};
 const server=createServer(async(req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
   if(serveFixture(path,res))return;
@@ -15,7 +15,7 @@ const server=createServer(async(req,res)=>{
   try {
     if(reference && path.startsWith('/reference/') && /^[A-Z_]+\.html$/.test(path.slice(11))){
       res.writeHead(200,{'Content-Type':mime.html}).end(await readFile(reference+'/'+path.slice(11)));
-    } else if(path.startsWith(scope)&&/^[a-z0-9-]+\.(html|js|css|webmanifest|png)$/.test(name)){
+    } else if(path.startsWith(scope)&&/^[a-z0-9-]+\.(html|js|css|webmanifest|png|webp)$/.test(name)){
       const bytes=await readFile('site/'+name);
       res.writeHead(200,{'Content-Type':mime[name.split('.').at(-1)],'Cache-Control':'no-cache'}).end(bytes);
     } else res.writeHead(404).end();

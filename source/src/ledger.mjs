@@ -6,7 +6,10 @@ import {createAccess} from './engine/device-access.mjs';
 import {addCategory, fail, money, newDocument, totals, uid} from './engine/model.mjs';
 import {cancelOperation, saveOperation} from './engine/operations.mjs';
 
-const store = createStore('finrate-full-test-restart-v1');
+import {demoMode,populateDemo} from './demo.mjs';
+
+export const dataUsedKey = 'finrate-fu-data-used'+(demoMode?'-demo':'');
+const store = createStore(demoMode?'finrate-full-demo-v1':'finrate-full-test-restart-v1');
 const engine = new FinRate(store);
 
 function emptyDocument(currency) {
@@ -21,7 +24,10 @@ export async function resetAll(expected) {
     if(engine.document!==expected)fail('STALE');
     const replacement=await initialVault(expected.currency);
     await store.reset(engine.record,{replacement});
-    try {localStorage.removeItem('finrate-first-use-intros');localStorage.removeItem('finrate-fu-data-used');} catch {}
+    try {
+      localStorage.removeItem(dataUsedKey);
+      if(!demoMode)localStorage.removeItem('finrate-first-use-intros');
+    } catch {}
     location.reload();
   });
 }
@@ -32,14 +38,16 @@ export async function clearFinancial(expected,options){
     const next=clearedFirstUse(expected,options);
     const vault=await seal(next,engine.key,engine.record.vault.slots);
     await store.clearFinancial(vault,engine.record);
-    try {localStorage.setItem('finrate-fu-data-used','1');} catch {}
+    try {localStorage.setItem(dataUsedKey,'1');} catch {}
     location.reload();
   });
 }
 
-async function initialVault(currency) {
+async function initialVault(currency,withDemo=false) {
   const password = uid() + uid();
-  const {vault} = await createVault(emptyDocument(currency),password);
+  const data=emptyDocument(currency);
+  if(withDemo)populateDemo(data);
+  const {vault} = await createVault(data,password);
   const auth = await authorizeVault(vault,password);
   try {
     const access = await createAccess(vault,auth.raw,'none');
@@ -49,7 +57,7 @@ async function initialVault(currency) {
 
 export async function boot() {
   if (!await store.read()) {
-    const {vault,access} = await initialVault();
+    const {vault,access} = await initialVault(undefined,demoMode);
     try { await store.commit(vault,undefined,{access}); }
     catch (error) { if (error.code !== 'STALE') throw error; }
   }

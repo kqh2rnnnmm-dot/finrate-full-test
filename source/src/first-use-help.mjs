@@ -27,7 +27,7 @@ export const topics={
     title:'Планы доходов',summary:'Укажите, сколько денег ожидаете и когда. Когда они поступят, запишите получение по этому плану.',
     empty:'Добавьте первое ожидаемое поступление.',
     queries:'будущий доход зарплата когда придут деньги ожидание поступление частично получил связать',
-    steps:['Нажмите «Создать план дохода». Укажите сумму, категорию, дату начала и повторение.',
+    steps:['Нажмите «Добавить запланированный доход». Укажите сумму, категорию, дату начала и повторение.',
       'Когда получите деньги, выберите конкретное ожидание при записи дохода или откройте его из «Планов доходов». Проверьте сумму и дату.',
       'Если пришла часть суммы, отметьте «Получен частично» и нажмите «Далее». Оставшаяся сумма будет видна в плане.'],
     example:'Ожидается 50 000 ₽, пришло 20 000 ₽. После записи фактический доход увеличится на 20 000 ₽, ещё 30 000 ₽ останутся в ожидании.',
@@ -160,7 +160,7 @@ export function openHelp(initial='',brief=false, page=null, onExit=null, onLayou
       ${brief?'':'<button type="button" data-fu-close aria-label="Закрыть справку">×</button>'}</header>`;
     const bodyClass=page?'fu-help-body np-body':'fu-help-body';
     dialog.innerHTML=header+
-      (brief?`<div class="${bodyClass}"><p>${esc(topic.summary)}</p><button type="button" class="fu-help-link" data-fu-more>Подробнее</button></div>`:topic?`<article class="${bodyClass}"><h3>${esc(topic.title)}</h3><p>${esc(topic.summary)}</p>
+      (brief?`<div class="${bodyClass}"><p>${esc(topic.summary)}</p><button type="button" class="fu-help-link" data-fu-more><span class="fr-press-label">Подробнее</span></button></div>`:topic?`<article class="${bodyClass}"><h3>${esc(topic.title)}</h3><p>${esc(topic.summary)}</p>
         <ol>${topic.steps.map(step=>'<li>'+esc(step)+'</li>').join('')}</ol>
         <p class="fr-section-panel"><strong>Пример</strong><br>${esc(topic.example)}</p>
         <h4>${esc(topic.faq[0])}</h4><p>${esc(topic.faq[1])}</p>

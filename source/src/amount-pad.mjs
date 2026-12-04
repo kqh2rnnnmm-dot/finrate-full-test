@@ -8,3 +8,51 @@ export function editAmount(value,key) {
   const next=value==='0'?key:value+key;
   return /^\d{1,9}(,\d{0,2})?$/.test(next) ? next : value;
 }
+
+export function readEntryMoney(value,signed=false) {
+  const clean=String(value??'').replace(/[^0-9.,-]/g,'');
+  const sign=signed&&clean.startsWith('-')?'-':'';
+  const unsigned=clean.replace(/-/g,'').replaceAll('.',',');
+  const comma=unsigned.indexOf(',');
+  const whole=(comma<0?unsigned:unsigned.slice(0,comma)).replace(/^0+(?=[0-9])/,'');
+  return sign+(comma<0?whole:(whole||'0')+unsigned.slice(comma));
+}
+
+export function formatEntryMoney(value) {
+  const clean=String(value??'').replaceAll('.',',');
+  const comma=clean.indexOf(',');
+  const whole=comma<0?clean:clean.slice(0,comma);
+  return whole.replace(/\B(?=(\d{3})+(?!\d))/g,'\u202f')+(comma<0?'':clean.slice(comma));
+}
+
+let measuringContext;
+function measure(control,text) {
+  const style=getComputedStyle(control);
+  measuringContext||=document.createElement('canvas').getContext('2d');
+  measuringContext.font=`${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  return measuringContext.measureText(text).width+
+    text.length*(parseFloat(style.letterSpacing)||0);
+}
+
+export function fitEntryMoney(element) {
+  if(!element)return;
+  element.style.removeProperty('--entry-font-size');
+  if(element.matches('.fu-money-field')){
+    const input=element.querySelector('[data-decimal]');
+    const unit=input.nextElementSibling;
+    unit.hidden=!/\d/.test(input.value);
+    const style=getComputedStyle(element);
+    const space=element.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-parseFloat(style.columnGap);
+    if(space<=0)return;
+    const width=measure(input,input.value||input.placeholder)+3;
+    const symbol=unit.hidden?0:measure(unit,'₽');
+    const scale=Math.min(1,space/(width+symbol));
+    if(scale<1&&input.value)element.style.setProperty('--entry-font-size',Math.floor(parseFloat(getComputedStyle(input).fontSize)*scale*10)/10+'px');
+    input.style.width=Math.floor(Math.min(space-symbol*(input.value?scale:1),width*(input.value?scale:1)))+'px';
+    return;
+  }
+  const size=parseFloat(getComputedStyle(element).fontSize);
+  if(element.clientWidth>0&&element.scrollWidth>element.clientWidth){
+    element.style.setProperty('--entry-font-size',Math.floor(size*(element.clientWidth-1)/element.scrollWidth*10)/10+'px');
+  }
+}
