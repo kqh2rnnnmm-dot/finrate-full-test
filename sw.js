@@ -1,8 +1,8 @@
-const build = {"release":"0.2.0-test.17","id":"229c2d3e8c11c7f3"};
+const build = {"release":"0.2.0-test.16","id":"d7174aac52e6d88b"};
 const scope = self.registration.scope;
 const prefix = 'finrate-full-restart:'+scope+':';
 const cacheName = prefix+build.id;
-const assets = new Map(Object.entries({"manifest.webmanifest":"53505039d9e231d3a645b0074f54f82b93eae65ac25345326b9349cee840f44c","icon-192.png":"02de571ad2d51f9c5ad3e7025d69c3757144326731163ecfe9a76b7fb13bcfa4","icon-512.png":"dc5ebe3e204b64dfeb6585959145d7823c5db9e9af7e3fe45ef00a43bb9a0c0b","apple-touch-icon.png":"b5885c943dfa178c5b7043b35c80cb0f13b3ddc34f7f4085663bf9eac5d1e46d","entry-grain.png":"4aecb6ac8e43081183e9d2888fd40ee2ae36389ac8e5bd97d67c9ed6b05d7d48","entry-grip-light.webp":"c620ffd809cd102d7f54bab0b3ca6bb7d88ff39527e6a87f4b5ec72dec221e3b","entry-grip-dark.webp":"ec366e8e90d3ebb0d0ead6bdc6551ae7e05742edd8743296dde83321cab695dd","app-229c2d3e8c11c7f3.js":"ff3b1f19a7072ea3d69e0258d7c1fc2fc9a49efb80e2b5b0816d17444ae378b7","styles-229c2d3e8c11c7f3.css":"7eaca75523a56785957090279a79df314bbab0e73e796b44bc1bc165ed7811be","index.html":"5d02859ae23430cb2d5032db1bfc4e49c08953cf071dc713a95561a6a0f21304"}).map(([path,hash])=>[new URL(path,scope).href,hash]));
+const assets = new Map(Object.entries({"manifest.webmanifest":"53505039d9e231d3a645b0074f54f82b93eae65ac25345326b9349cee840f44c","icon-192.png":"02de571ad2d51f9c5ad3e7025d69c3757144326731163ecfe9a76b7fb13bcfa4","icon-512.png":"dc5ebe3e204b64dfeb6585959145d7823c5db9e9af7e3fe45ef00a43bb9a0c0b","apple-touch-icon.png":"b5885c943dfa178c5b7043b35c80cb0f13b3ddc34f7f4085663bf9eac5d1e46d","app-d7174aac52e6d88b.js":"ea94190cce9fdba587dae94a355ad49c80a282c234b499a19472f588d52dd90c","styles-d7174aac52e6d88b.css":"32b34de9cad983d893c5c1a0eceaca9b991f64166a74f82f9a85b56c69bf396a","index.html":"4325cdb16c37e5424512b07891c62a8488e46b6d8bcabeee7eef94305a64fdd2"}).map(([path,hash])=>[new URL(path,scope).href,hash]));
 const index = new URL('index.html',scope).href;
 
 async function precache() {

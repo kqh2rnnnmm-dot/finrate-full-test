@@ -81,7 +81,7 @@ try{
         const style=getComputedStyle(button);
         return {focused:button===document.activeElement,decoration:style.textDecorationLine,filter:style.filter};
       });
-      assert.deepEqual(state,{focused:true,decoration:'none',filter:'brightness(1.3)'},trigger);
+      assert.deepEqual(state,{focused:true,decoration:'none',filter:'brightness(1.14)'},trigger);
     }
   }
   await page.goto(appUrl);
@@ -98,7 +98,7 @@ try{
   await action('date-next').click();
   await action('save').click();
 
-  await button('Операции').click();
+  await menu('Учёт','Операции');
   const layers=await page.locator('[data-screen=operations]').evaluate(screen=>{
     const header=screen.querySelector('.fr-header'),toolbar=screen.querySelector('.fr-toolbar');
     const list=screen.querySelector('.fr-operation-list');
@@ -146,10 +146,9 @@ try{
   await page.locator('[data-sheet-close]').click();
   await section('goal').filter({hasText:'Отпуск'}).click();
   await title('Отпуск');
-  assert.match(await page.locator('.fr-goal-progress .np-money').textContent(),/^0/);
+  assert.match(await page.locator('.fr-goal-total .np-money').textContent(),/^0/);
   await back();await back();await back();
   await button('Сводка').click();
-  await section('trend-summary').click();
   await action('month-result-info').click();
   const savingsSwitch=page.getByRole('switch',{name:'Включать накопления в доступную сумму'});
   const startingToggle=await savingsSwitch.getAttribute('aria-checked');
@@ -162,15 +161,13 @@ try{
   assert.ok(await originalSwitch.evaluate(node=>node.isConnected && node.closest('dialog').open));
   await page.mouse.click(4,4);
   await page.locator('.fr-info-dialog[open]').waitFor({state:'hidden'});
-  await back();await back();
+  await back();
 
   await menu('Планы и отчёты','Планы доходов');
   await section('income-new').click();
   await fill('amount','8000');
   assert.equal(await page.locator('[data-select-trigger=accountId]').count(),0);
-  await section('form-category-open').click();
-  await button('Зарплата').click();
-  await section('form-category-next').click();
+  await selectField('categoryId','Зарплата');
   await submit();
   await button('Позже').click();
   await back();await back();
@@ -233,7 +230,7 @@ try{
   await action('date-next').click();
   await action('save').click();
   assert.match(normal(await page.locator('.fr-credit-total .np-money').textContent()),/7 700/);
-  await page.getByRole('dialog').getByRole('button',{name:'Закрыть',exact:true}).click();
+  await section('account-panel-close').click();
   await back();await back();
 
   await menu('Учёт','Счета и кошельки');
@@ -272,23 +269,13 @@ try{
   await section('payment-detail').filter({hasText:'Интернет'}).click();
   await section('pay').click();
   await page.locator('[data-section-action=form-account]').click();
-  const creditChoice=section('form-account-select').filter({hasText:'Кредитка'});
-  await creditChoice.click();
-  assert.equal(await creditChoice.getAttribute('aria-pressed'),'true');
-  await creditChoice.locator('.fr-selection-mark svg').waitFor();
-  assert.ok(await creditChoice.evaluate(row=>{
-    const account=row.querySelector('.fr-account-field-copy').getBoundingClientRect();
-    const marker=row.querySelector('.fr-selection-mark').getBoundingClientRect();
-    return account.right<marker.left;
-  }));
+  await section('form-account-select').filter({hasText:'Карта'}).click();
   await section('form-account-next').click();
-  await page.getByRole('button',{name:'Счёт: Кредитка'}).waitFor();
-  assert.equal(await page.locator('button[type=submit]').textContent(),'Сохранить');
   await submit();
-  await page.getByText('История оплат',{exact:true}).click();
-  await section('payment-record').click();
-  await page.getByText('Кредитка',{exact:true}).waitFor();
-  await back();await back();await back();
+  await section('payment-final').click();
+  await section('payment-choice-next').click();
+  await page.getByText('История оплат',{exact:true}).waitFor();
+  await back();await back();
 
   await menu('Настройки и помощь','Управление данными');
   await section('backup-export').click();
@@ -324,9 +311,9 @@ try{
   await section('reset-final').click();
   await section('reset-apply').click();
   await button('Сводка').waitFor();
-  await button('Результат месяца').click();
-  assert.equal(normal(await page.locator('.fr-home-number').textContent()),'Пока нет операций');
-  await button('Результат месяца').click();
+  await button('Сводка').click();
+  assert.equal(normal(await page.locator('.fr-month-result .np-money').textContent()),'0 ₽');
+  await back();
 
   await menu('Настройки и помощь','Управление данными');
   await section('backup-restore').click();
@@ -338,9 +325,9 @@ try{
   await fill('password',somePassword);
   await submit();
   await button('Сводка').waitFor();
-  await button('Результат месяца').click();
-  assert.equal(normal(await page.locator('.fr-home-number').textContent()),'+7 300 ₽');
-  await button('Результат месяца').click();
+  await button('Сводка').click();
+  assert.equal(normal(await page.locator('.fr-month-result .np-money').textContent()),'7 300 ₽');
+  await back();
   await menu('Планы и отчёты','Планы доходов');
   const planRow=section('income-source').filter({hasText:'Зарплата'});
   await planRow.click();

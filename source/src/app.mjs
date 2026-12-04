@@ -1,70 +1,29 @@
-import {closeAnimatedDialog,animatePopover,bindSelectPopovers,pressFeedback} from './popovers.mjs';
+import {closeAnimatedDialog,anchorPopover,animatePopover,bindSelectPopovers,pressFeedback} from './popovers.mjs';
 import {spendingRoom, isCredit} from './engine/credit.mjs';
-import {editAmount,normalizedAmount,validAmount,fitEntryMoney} from './amount-pad.mjs';
+import {editAmount,normalizedAmount,validAmount} from './amount-pad.mjs';
 import {openHelp,attachHelp} from './first-use-help.mjs';
 import {incomeOccurrences} from './engine/planning.mjs';
 import * as ledger from './ledger.mjs';
 import {createSections} from './section-controller.mjs';
-import {recordHistory, recordRows, field, dateFieldText} from './sections.mjs';
+import {recordHistory, recordRows, field} from './sections.mjs';
 import * as screen from './screens.mjs';
-import {monthEnd,primaryAccount,expenseShortfall} from './engine/month-budget.mjs';
+import {categoryRoot as rootCategory, monthlyOverview,distributionConfigured,monthEnd,primaryAccount,expenseShortfall} from './engine/month-budget.mjs';
 import {localDate,refundRemaining} from './engine/operations.mjs';
 import {money,uid} from './engine/model.mjs';
-import {bindMenuGlyph} from './motion.mjs';
+import {bindMenuGlyph,bindTrack} from './motion.mjs';
 import {bindUpdate} from './update.mjs';
-import {bottomNav,homeScreen,planScreen} from './experience.mjs';
-import {demoMode} from './demo.mjs';
-import {bindPlanDrawer} from './plan-drawer.mjs';
-import {bindHomeEntry} from './home-entry.mjs';
-import {bindBottomNav} from './bottom-nav.mjs';
 
 const root=document.querySelector('#finrate');
-root.classList.toggle('fr-ios-standalone',navigator.standalone===true);
 const host=root.querySelector('.fr-route-host');
-function switchDemo(enabled){
-  const url=new URL(location.href);
-  if(enabled)url.searchParams.set('demo','1');
-  else url.searchParams.delete('demo');
-  location.assign(url);
-}
-if(demoMode){
-  root.classList.add('fr-demo-mode');
-  host.parentElement.insertAdjacentHTML('beforebegin','<div class="fr-demo-strip"><span>Демо с вымышленными данными</span><button type="button" aria-label="Выйти из демо"><span class="fr-press-label">Выйти</span></button></div>');
-  root.querySelector('.fr-demo-strip button').onclick=()=>switchDemo(false);
-}
 bindSelectPopovers(host);
-const themeColor=document.querySelector('meta[name="theme-color"]');
-const colorScheme=matchMedia('(prefers-color-scheme:dark)');
-const colorSample=document.createElement('canvas').getContext('2d');
-function syncStatusBar(){
-  const surface=getComputedStyle(document.documentElement).getPropertyValue('--fr-mobile-theme').trim();
-  if(!surface||!colorSample)return;
-  colorSample.clearRect(0,0,1,1);
-  colorSample.fillStyle=surface;
-  colorSample.fillRect(0,0,1,1);
-  const [r,g,b]=colorSample.getImageData(0,0,1,1).data;
-  const next='rgb('+r+','+g+','+b+')';
-  if(themeColor.content!==next)themeColor.content=next;
-}
-const shadedDialog='dialog:is(.fr-info-dialog,.fu-action-sheet,.fu-help-dialog,.fu-date-dialog)';
-const statusBarObserver=new MutationObserver(records=>{
-  if(records.some(record=>record.type==='attributes'?record.target.matches(shadedDialog):
-    [...record.addedNodes,...record.removedNodes].some(node=>
-      node.nodeType===1&&(node.matches(shadedDialog)||node.querySelector(shadedDialog)))))syncStatusBar();
-});
-statusBarObserver.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open']});
-colorScheme.addEventListener('change',syncStatusBar);
-syncStatusBar();
 const menuButton=root.querySelector('.fr-persistent-menu');
 const updateMenu=bindMenuGlyph(menuButton);
 const parseMonth=date=>{const [year,month]=date.slice(0,7).split('-').map(Number);return new Date(year,month-1,15,12);};
 let route='home', menuGroup=null, menuScroll=0, draft=null, previous=null, initial=null, origin='home', originScroll=0, editing=false;
 let buffer='', query='', operationQuery='', categoryForm=null, showCreate=false;
 let calendar=parseMonth(localDate());
-let onOperationSaved, currentDrawer, openHomeEntry;
-let menuParent='home',menuParentScroll=0,restoreMenuSection;
-const drawerStates=new Map();
-let operationParent='home', sectionParent='home', sectionScroll=0, categoryRoot='', fixedAccount='';
+let onOperationSaved;
+let sectionParent='home', sectionScroll=0, categoryRoot='', fixedAccount='';
 let operationFilters={}, pendingFilters={}, filterQuery='', filterScroll=0, pickedFilters=[];
 let pendingCategory='', pendingDate='';
 let note='', error='', busy=false, leave=null, accountChoice='';
@@ -72,12 +31,6 @@ let note='', error='', busy=false, leave=null, accountChoice='';
 const doc=ledger.document;
 const listNode=()=>host.querySelector('.fr-operation-list,.np-body');
 function move(to) { route=to;render(); }
-function closeMenu(){
-  restoreMenuSection?.();
-  restoreMenuSection=null;
-  move(menuParent);
-  if(listNode())listNode().scrollTop=menuParentScroll;
-}
 function resetDraft(){onOperationSaved=null;categoryRoot='';fixedAccount='';accountChoice='';draft=null;previous=null;initial=null;editing=false;error='';leave=null;}
 const sectionRoutes=new Set(['summary','accounts','categories','transfer','payments','income-plans','savings','data-management','credit-intro']);
 const sections=createSections(host,{
@@ -90,10 +43,10 @@ const sections=createSections(host,{
   startOperation:(kind,context)=>{sections.remember();start(kind,context);},
   openOperation:id=>openRecord(id)
 });
-function openSection(page,props) {
+function openSection(page) {
   sectionParent=route;
   sectionScroll=listNode()?.scrollTop||0;
-  sections.open(page,props);
+  sections.open(page);
 }
 function selectRecord(id) {
   const item=doc().operations.find(o=>o.id===id);
@@ -115,18 +68,11 @@ function start(kind,context={}){
   draft={id:uid(),kind,amount:'',categoryId:context.categoryId||'',date:localDate(),accountId:fixedAccount||primaryAccount(doc(),{allowCredit:kind==='expense'})?.id||null,note:'',creditDueDate:''};
   initial=JSON.stringify(draft);buffer='';move('amount');
 }
-function startHomeEntry(kind){
-  if(route!=='home')return;
-  const month=localDate().slice(0,7);
-  if(kind==='income'&&incomeOccurrences(doc(),month+'-01',monthEnd(month)).some(row=>row.remaining>0))
-    return openSection('income-choice');
-  return start(kind);
-}
 function operationsScreen(){
   const active=Object.values(operationFilters).filter(value=>Array.isArray(value)?value.length:Boolean(value)).length;
   return screen.heading('Операции')+`<div class="fr-toolbar"><input type="search" class="fr-payment-actions-input" data-search-operation
     aria-label="Поиск по категории, подкатегории, счёту или заметке" placeholder="Поиск" value="${screen.esc(operationQuery)}">
-    <button type="button" class="fr-filter-button" data-action="filter-open" aria-label="Фильтры${active?', выбрано '+active:''}"><span>Фильтры</span>${active?`<span class="fr-filter-count" aria-hidden="true">${active}</span>`:''}</button></div>
+    <button type="button" class="fr-filter-button" data-action="filter-open" aria-label="Фильтры${active?' · '+active:''}"><span>Фильтры</span>${active?`<span class="fr-filter-count" aria-hidden="true">${active}</span>`:''}</button></div>
     <div class="fr-operation-list" data-operation-results>${recordRows(doc(),doc().operations,operationQuery,operationFilters)}</div>`;
 }
 function filterScreen(){
@@ -149,10 +95,18 @@ function filterScreen(){
     <button type="button" class="fr-primary" data-action="filter-apply">Показать</button></div>`;
 }
 function filterCategories(){
-  const kinds=['expense','income'].filter(kind=>!pendingFilters.kind||kind===pendingFilters.kind);
-  return kinds.map(kind=>screen.groupedCategoryRows(doc().categories.filter(c=>c.type===kind),filterQuery,
-    c=>screen.categoryChoice(c,pickedFilters.includes(c.id),`data-filter-id="${screen.esc(c.id)}"`,'',true))).join('')||
-    '<p class="fr-no-operations">Категории не найдены.</p>';
+  const q=filterQuery.trim().toLocaleLowerCase('ru');
+  const options=(c,child=false)=>`<button type="button" class="fr-operation-picker-choice ${child?'fr-operation-picker-child':''}"
+    data-filter-id="${screen.esc(c.id)}" aria-pressed="${pickedFilters.includes(c.id)}">${screen.esc(c.name)}${screen.selectionMark(pickedFilters.includes(c.id))}</button>`;
+  return ['expense','income'].filter(kind=>!pendingFilters.kind||kind===pendingFilters.kind).map(kind=>{
+    const categories=doc().categories.filter(c=>c.type===kind);
+    return categories.filter(c=>!c.parentId).map(c=>{
+      const parentMatch=c.name.toLocaleLowerCase('ru').includes(q);
+      const children=categories.filter(child=>child.parentId===c.id&&(parentMatch||child.name.toLocaleLowerCase('ru').includes(q)));
+      return parentMatch||children.length?`<section class="fr-filter-category-group">${options(c)}${children.length?
+        `<div class="fr-filter-subcategories">${children.map(c=>options(c,true)).join('')}</div>`:''}</section>`:'';
+    }).join('');
+  }).join('')||'<p class="fr-no-operations">Категории не найдены.</p>';
 }
 function returnToOperations(){
   error='';move('operations');listNode().scrollTop=filterScroll;
@@ -212,11 +166,10 @@ function back(){
   if(busy)return;
   switch(route){
     case 'home': return;
-    case 'menu': return closeMenu();
+    case 'menu': return move('home');
     case 'help': return move('menu');
     case 'section': return sections.back();
-    case 'operations': return move(operationParent);
-    case 'plan': return move('home');
+    case 'operations': return move('menu');
     case 'filters': return returnToOperations();
     case 'filter-picker': return move('filters');
     case 'history': case 'cancel': return showReview();
@@ -267,7 +220,6 @@ function enterKey(key){
   const output=host.querySelector('output');
   output.textContent=screen.enteredMoney(buffer);
   output.classList.toggle('fr-empty',!buffer);
-  fitEntryMoney(output);
   host.querySelector('[data-action=next]').disabled=!validAmount(buffer);
 }
 
@@ -328,26 +280,12 @@ async function createCategory(){
   }
 }
 
-function action(id,detail){
+function action(id){
   if(busy)return;
   if(sectionRoutes.has(id))return openSection(id);
   switch(id){
     case 'back': return back();
-    case 'operations': operationParent=route;return move(id);
-    case 'tab-home': case 'tab-operations': case 'tab-summary': case 'tab-plan': {
-      currentDrawer?.close(false);
-      const target=id.slice(4);
-      if((route==='section'&&sections.page()==='trend'&&target==='summary')||route===target)return;
-      sections.resetNavigation();
-      operationParent='home';
-      if(target==='summary'){
-        sectionParent='home';sectionScroll=0;return sections.open('trend');
-      }
-      return move(target);
-    }
-    case 'demo-enter': return switchDemo(true);
-    case 'plan-income': return openSection('income-occurrence',{id:detail});
-    case 'plan-payment': return openSection('payment-detail',{id:detail});
+    case 'operations': return move(id);
     case 'help': return move('help');
     case 'category-next': if(pendingCategory)return selectedCategory(pendingCategory);return;
     case 'parent-next': if(categoryForm.parentChoice){categoryForm.parentId=categoryForm.parentChoice;return render();}return;
@@ -387,6 +325,7 @@ function action(id,detail){
       dialog.onclick=event=>{if(event.target===dialog)close();};
       dialog.oncancel=event=>{event.preventDefault();close();};
       dialog.showModal();
+      anchorPopover(dialog,trigger);
       animatePopover(dialog);
       return;
     }
@@ -415,7 +354,6 @@ function action(id,detail){
       if(popover){
         if(popover.dataset.closing)return;
         popover.dataset.closing='true';
-        host.querySelector('.fr-operation-create-dismiss').dataset.closing='true';
         return animatePopover(popover,true).then(()=>{if(popover.isConnected){showCreate=false;render();}});
       }
       showCreate=true;render();
@@ -435,74 +373,73 @@ function action(id,detail){
   }
 }
 
-function floatListControls(page){
-  const body=page?.querySelector(':scope > :is(.np-body,.fr-menu-list,.fr-operation-list,.fr-payment-actions-list,.fr-category-browser,.fr-section-form)');
+function floatListControls(){
+  const page=host.querySelector('.fr-payment-screen')||host.firstElementChild;
+  const body=page?.querySelector(':scope > :is(.np-body,.fr-operation-list,.fr-payment-actions-list,.fr-category-browser)');
   if(!body||!page.querySelector(':scope > .fr-header'))return;
   const preceding=[];
   for(let node=body.previousElementSibling;node;node=node.previousElementSibling)preceding.push(node);
   if(!preceding.every(node=>node.matches('.fr-header,.fr-month,.fr-toolbar,.fr-payment-actions-search,.fu-help-search,.fr-section-tabs,.fr-section-calendar')))return;
   page.classList.add('fu-underlap');
   body.classList.remove('fu-underlap-body');
-  const top=page.getBoundingClientRect().top;
-  page.style.setProperty('--fu-overlap',Math.max(0,body.getBoundingClientRect().top-top)+'px');
+  page.style.setProperty('--fu-overlap',Math.max(0,body.getBoundingClientRect().top-page.getBoundingClientRect().top)+'px');
   body.classList.add('fu-underlap-body');
-  const island=body.querySelector(':scope > .fr-category-search')||preceding[0];
-  page.style.setProperty('--fu-top-edge',Math.max(0,island.getBoundingClientRect().bottom-top)+'px');
-}
-function fitBottomIslands(page){
-  const frame=page?.querySelector(':scope > .fr-section-form')||page;
-  const island=frame?.querySelector(':scope > :is(.fr-bottom-nav,.fr-action-islands,.fr-filter-actions,.fr-floating-history,.fr-primary:not([hidden]))');
-  if(!island||getComputedStyle(island).position!=='absolute')return;
-  const scroll=frame.querySelector(':scope > :is(.np-body,.fr-operation-list,.fr-payment-actions-list,.fr-review-body), :scope > .fr-accounts-browser > .np-body');
-  if(!scroll)return;
-  const boundary=island.getBoundingClientRect().top;
-  const overlap=scroll.getBoundingClientRect().bottom-boundary;
-  if(overlap<=0)return;
-  scroll.style.setProperty('--fu-bottom-clearance',Math.ceil(overlap+16)+'px');
-  scroll.classList.add('fu-bottom-scroll');
 }
 function layoutScreen(){
   for(const header of host.querySelectorAll('.fr-header')){
     const title=header.querySelector('.fr-title');
     if(!title)continue;
-    const lineHeight=parseFloat(getComputedStyle(title).lineHeight);
-    header.classList.toggle('fu-title-wrap',title.getBoundingClientRect().height>lineHeight+1);
+    header.classList.remove('fu-title-room');
+    const group=title.closest('.fu-title-group')||title;
+    const style=getComputedStyle(title);
+    if(title.getBoundingClientRect().height<=parseFloat(style.lineHeight)+1)continue;
+    const back=header.querySelector('.fr-back');
+    const right=Array.from(header.children).find(el=>el!==group&&el!==back);
+    const headerBox=header.getBoundingClientRect();
+    const left=Math.ceil(back?back.getBoundingClientRect().right-headerBox.left+6:16);
+    const end=Math.ceil(right?headerBox.right-right.getBoundingClientRect().left+6:16);
+    const range=document.createRange();
+    range.selectNodeContents(title);
+    title.classList.add('fu-measure-title');
+    const width=range.getBoundingClientRect().width+(group!==title?46:0);
+    title.classList.remove('fu-measure-title');
+    if(width<=headerBox.width-left-end){
+      header.style.setProperty('--fu-title-left',left+'px');
+      header.style.setProperty('--fu-title-right',end+'px');
+      header.classList.add('fu-title-room');
+    }
   }
-  const page=host.querySelector('.fr-payment-screen')||host.firstElementChild;
-  floatListControls(page);
-  fitBottomIslands(page);
-  sections.layoutAccountPanel();
-  host.querySelectorAll('.fu-money-field,.fr-amount-display output,[data-drawer-money]').forEach(fitEntryMoney);
+  floatListControls();
 }
 window.addEventListener('resize',layoutScreen);
 
 function render(){
-  const oldDrawer=host.querySelector('[data-plan-drawer]');
-  if(oldDrawer&&currentDrawer)drawerStates.set(oldDrawer.dataset.drawerSurface,currentDrawer.snapshot());
-  currentDrawer?.dispose();
   const oldMenu=host.querySelector('#fr-menu-panel');
   if(oldMenu)menuScroll=oldMenu.scrollTop;
-  const tab=['home','operations','plan'].includes(route)?route:route==='section'&&['trend','summary'].includes(sections.page())?'summary':null;
-  updateMenu(route,!!tab);
+  updateMenu(route);
   root.dataset.route=route;
   let markup;
   switch(route){
-    case 'home': markup=homeScreen(doc(),localDate(),demoMode);break;
-    case 'plan': markup=planScreen(doc(),localDate());break;
-    case 'menu': markup=screen.menu(menuGroup,demoMode);break;
+    case 'home': markup=screen.home();break;
+    case 'menu': markup=screen.menu(menuGroup);break;
     case 'help': markup='';break;
     case 'amount':
       markup=screen.keypad(draft.kind,buffer,validAmount(buffer));
       break;
-    case 'category': markup=screen.categoryPicker(doc(),{...draft,categoryId:pendingCategory},query,showCreate,categoryRoot);break;
+    case 'category': markup=screen.categoryPicker(doc(),{...draft,categoryId:pendingCategory},query,showCreate,categoryRoot,money(draft.amount),previous);break;
     case 'category-new':
       markup=screen.createCategoryScreen(categoryForm,doc().categories.filter(c=>c.type===draft.kind&&!c.parentId&&!c.archived&&!c.mergedInto));break;
     case 'date': markup=screen.calendar(draft.kind,calendar.getFullYear(),calendar.getMonth(),pendingDate,localDate());break;
-    case 'credit-date': markup=screen.calendar(draft.kind,calendar.getFullYear(),calendar.getMonth(),pendingDate,localDate(),'Срок по выписке');break;
+    case 'credit-date': markup=screen.calendar(draft.kind,calendar.getFullYear(),calendar.getMonth(),pendingDate,localDate(),'Срок погашения');break;
     case 'account':
       markup=screen.accounts(doc(),ledger.fact().balances,accountChoice,draft.kind,{...selectedAccountWarning(),primaryId:primaryAccount(doc())?.id});break;
     case 'review': {
-      markup=screen.review(doc(),draft,previous,isDirty(),error,busy,
+      const rootId=rootCategory(doc(),draft.categoryId);
+      const category=draft.kind==='expense'&&monthlyOverview(doc(),draft.date.slice(0,7)).categories.find(c=>c.id===rootId);
+      const alreadyCounted=previous?.date.startsWith(draft.date.slice(0,7))?previous.allocations
+        .filter(a=>rootCategory(doc(),a.categoryId)===rootId).reduce((sum,a)=>sum+a.amount,0):0;
+      const over=distributionConfigured(doc(),draft.date.slice(0,7))&&category&&monthlyOverview(doc(),draft.date.slice(0,7)).expected>0&&category.spent-alreadyCounted+money(draft.amount)>category.plan;
+      markup=screen.review(doc(),draft,previous,isDirty(),error,busy,over?category.name:'',
         doc().accounts.some(a=>a.id===previous?.accountId&&a.archived),
         previous?.kind==='expense'&&!previous.cancelled&&!previous.referenceId&&refundRemaining(doc(),previous.id).some(x=>x.amount>0));
       break;
@@ -514,7 +451,7 @@ function render(){
       markup=screen.heading('Категории')+
         `<div class="fr-payment-actions-search"><input type="search" data-filter-search aria-label="Поиск категории" placeholder="Поиск"
         value="${screen.esc(filterQuery)}"></div><div class="fr-payment-actions-list">
-        <button type="button" class="fr-operation-picker-choice" data-filter-id="" aria-pressed="${!pickedFilters.length}"><span class="fr-press-label">Все категории</span>${screen.selectionMark(!pickedFilters.length,true)}</button>
+        <button type="button" class="fr-operation-picker-choice" data-filter-id="" aria-pressed="${!pickedFilters.length}">Все категории${screen.selectionMark(!pickedFilters.length)}</button>
         <div data-filter-results>${filterCategories()}</div></div>`+screen.primary('Сохранить','filter-category-save');
       break;
     case 'section': markup=sections.render();break;
@@ -530,13 +467,7 @@ function render(){
     case 'history':
       markup=screen.heading('История изменений')+`<div class="np-body">${recordHistory(doc(),previous)}</div>`;break;
   }
-  const core=tab?'data-core="'+tab+'"':'';
-  host.innerHTML=`<section class="fr-screen" data-screen="${route}" ${core} ${route==='section'?'data-section-page':''}>${markup}${tab?bottomNav(tab):''}</section>`;
-  for(const element of root.querySelectorAll('.fr-demo-strip,.fr-persistent-menu'))element.inert=false;
-  const drawer=host.querySelector('[data-plan-drawer]');
-  currentDrawer=bindPlanDrawer(drawer,drawerStates.get(drawer?.dataset.drawerSurface));
-  bindBottomNav(host.querySelector('.fr-bottom-nav'),action);
-  openHomeEntry=bindHomeEntry(host.querySelector('.fr-home-entry'),startHomeEntry);
+  host.innerHTML=`<section class="fr-screen" data-screen="${route}" ${route==='section'?'data-section-page':''}>${markup}</section>`;
   if(route==='help')openHelp('',false,host.firstElementChild,()=>move('menu'),layoutScreen);
   if(route==='section')sections.restore();
   else if(route==='amount'&&!editing&&doc().operations.length){
@@ -545,6 +476,11 @@ function render(){
   }
   layoutScreen();
   if(route==='section')sections.restoreScroll();
+  if(route==='home')bindTrack(host.querySelector('.fr-track'),kind=>{
+    const month=localDate().slice(0,7);
+    if(kind==='income'&&incomeOccurrences(doc(),month+'-01',monthEnd(month)).some(row=>row.remaining>0))return openSection('income-choice');
+    start(kind);
+  });
   if(route==='menu')host.querySelector('#fr-menu-panel').scrollTop=menuScroll;
   if(route==='note')host.querySelector('textarea:not([readonly])')?.focus();
 }
@@ -560,80 +496,8 @@ function monthChange(delta){
   host.querySelector(`[data-month="${delta}"]`)?.focus({preventScroll:true});
 }
 
-function openFieldCalendar(trigger){
-  if(host.querySelector('.fu-date-dialog'))return;
-  const input=trigger.parentElement.querySelector('[data-date-value]');
-  const {label,min,max}=input.dataset;
-  const canReset=!input.hasAttribute('data-required');
-  const today=localDate();
-  let selected=input.value;
-  let month=parseMonth(selected||today);
-  const dialog=document.createElement('dialog');
-  dialog.className='fu-date-dialog';
-  dialog.setAttribute('aria-label',label);
-  dialog.innerHTML=`<div class="fu-date-calendar" tabindex="-1" autofocus>
-    <h2>${screen.esc(label)}</h2><div data-picker-grid></div>
-    <div class="fu-date-actions">
-      <button type="button" data-date-${canReset?'clear':'close'}>${canReset?'Сбросить':'Закрыть'}</button>
-      <button type="button" class="fu-date-confirm" data-date-confirm aria-label="Готово">${screen.icon('check')}</button>
-    </div></div>`;
-  const grid=dialog.querySelector('[data-picker-grid]');
-  const confirm=dialog.querySelector('[data-date-confirm]');
-  function paint(){
-    grid.innerHTML=screen.calendarGrid(month.getFullYear(),month.getMonth(),selected,today,{min,max});
-    updateSelection();
-  }
-  function updateSelection(){
-    confirm.disabled=!selected;
-    for(const day of grid.querySelectorAll('[data-date]'))day.setAttribute('aria-pressed',String(day.dataset.date===selected));
-  }
-  function finish(value){
-    trigger.setAttribute('aria-expanded','false');
-    dialog.close();
-    dialog.remove();
-    if(value!==undefined&&value!==input.value){
-      input.value=value;
-      input.dispatchEvent(new Event('input',{bubbles:true}));
-    }
-    const focus=trigger.isConnected?trigger:host.querySelector(`.fu-date-field:has(input[name="${CSS.escape(input.name)}"]) [data-date-open]`);
-    focus?.focus({preventScroll:true});
-  }
-  dialog.addEventListener('cancel',event=>{event.preventDefault();finish();});
-  dialog.addEventListener('click',event=>{
-    event.stopPropagation();
-    const button=event.target.closest('button');
-    if(event.target===dialog||button?.hasAttribute('data-date-close'))return finish();
-    if(!button||button.disabled)return;
-    if(button.hasAttribute('data-date-clear'))return finish('');
-    if(button.hasAttribute('data-date-confirm'))return finish(selected);
-    if(button.dataset.date){
-      selected=button.dataset.date;
-      if(button.classList.contains('fr-calendar-today')&&
-        (month.getFullYear()!==Number(selected.slice(0,4))||month.getMonth()+1!==Number(selected.slice(5,7)))){
-        month=parseMonth(selected);
-        paint();
-        grid.querySelector('.fr-calendar-today').focus({preventScroll:true});
-      }else updateSelection();
-      return;
-    }
-    const delta=Number(button.dataset.month);
-    if(!delta)return;
-    const next=new Date(month.getFullYear(),month.getMonth()+delta,15,12);
-    if(next.getFullYear()<100||next.getFullYear()>9999)return;
-    month=next;
-    paint();
-    grid.querySelector(`[data-month="${delta}"]`)?.focus({preventScroll:true});
-  });
-  paint();
-  host.append(dialog);
-  trigger.setAttribute('aria-expanded','true');
-  dialog.showModal();
-}
-
 host.addEventListener('click',event=>{
   if(busy)return;
-  const dateTrigger=event.target.closest('[data-date-open]');
-  if(dateTrigger)return openFieldCalendar(dateTrigger);
   if(route==='category'&&showCreate&&!event.target.closest('.fr-operation-create-menu,[data-action=category-create-menu],.fr-back'))
     return action('category-create-menu');
   const summary=event.target.closest('summary');
@@ -660,13 +524,12 @@ host.addEventListener('click',event=>{
       const selected=choice.dataset.filterId?pickedFilters.includes(choice.dataset.filterId):!pickedFilters.length;
       choice.setAttribute('aria-pressed',String(selected));
       choice.querySelector('.fr-selection-mark')?.remove();
-      choice.insertAdjacentHTML('beforeend',screen.selectionMark(selected,true));
+      choice.insertAdjacentHTML('beforeend',screen.selectionMark(selected));
     }
     return;
   }
-  if(route==='home'&&data.entry)return openHomeEntry?.(data.entry);
   if(data.sectionAction)return sections.action(data.sectionAction,data.id);
-  if(data.action)return action(data.action,data.id);
+  if(data.action)return action(data.action);
   if(data.edit)return edit(data.edit);
   if(data.key)return enterKey(data.key);
   if(data.category){pendingCategory=data.category;const top=host.querySelector('[data-category-results]').scrollTop;render();host.querySelector('[data-category-results]').scrollTop=top;return focusChoice('category',data.category);}
@@ -678,23 +541,11 @@ host.addEventListener('click',event=>{
   if(data.account!==undefined&&route==='account'){accountChoice=data.account||null;render();return focusChoice('account',data.account);}
   if(data.operation)return selectRecord(data.operation);
 });
-function syncDateDisplay(event){
-  const input=event.target;
-  if(!input.matches('[data-date-value]'))return;
-  const trigger=input.parentElement.querySelector('[data-date-open]');
-  const label=input.dataset.label;
-  const text=dateFieldText(input.value,label);
-  trigger.querySelector('[data-date-display]').textContent=text;
-  trigger.setAttribute('aria-label',input.value?label+' '+text:label);
-  trigger.removeAttribute('aria-invalid');
-}
-host.addEventListener('input',syncDateDisplay);
-host.addEventListener('change',syncDateDisplay);
 host.addEventListener('input',event=>{
   const input=event.target;
   if(input.hasAttribute('data-search-category')){
     query=input.value;
-    host.querySelector('[data-category-results]').innerHTML=screen.categoryRows(doc(),draft.kind,pendingCategory,query,categoryRoot);
+    host.querySelector('[data-category-results]').innerHTML=screen.categoryRows(doc(),draft.kind,pendingCategory,query,categoryRoot,draft.date,money(draft.amount),previous);
   }
   if(input.hasAttribute('data-search-operation')){
     operationQuery=input.value;
@@ -723,31 +574,9 @@ host.addEventListener('input',event=>{
     host.querySelector('[data-action=accept-note]').disabled=note.length>500;
   }
 });
-menuButton.onclick=()=>{
-  if(route==='menu')return closeMenu();
-  menuParent=route;
-  menuParentScroll=listNode()?.scrollTop||0;
-  if(route==='section'){
-    const parent=sectionParent,scroll=sectionScroll;
-    const restore=sections.suspendNavigation();
-    restoreMenuSection=()=>{
-      sectionParent=parent;
-      sectionScroll=scroll;
-      restore();
-    };
-  }
-  move('menu');
-};
-root.addEventListener('click',event=>{
-  if(event.target.closest('.fr-plan-drawer'))return;
-  if(event.target.closest('.fr-bottom-nav'))return;
-  if(currentDrawer?.close()){
-    event.preventDefault();
-    event.stopPropagation();
-  }
-},{capture:true});
+menuButton.onclick=()=>move(route==='menu'?'home':'menu');
 root.addEventListener('pointerdown',event=>{
-  if(route==='menu'&&!event.target.closest('.fr-menu-list,.fr-persistent-menu,.fr-back'))closeMenu();
+  if(route==='menu'&&!event.target.closest('.fr-menu-list,.fr-persistent-menu,.fr-back'))move('home');
 });
 let touchStart=null;
 host.addEventListener('touchstart',event=>{
@@ -756,16 +585,14 @@ host.addEventListener('touchstart',event=>{
 host.addEventListener('touchend',event=>{
   if(touchStart&&route==='menu'){
     const end=event.changedTouches[0];
-    if(end&&end.clientX-touchStart.clientX>60&&end.clientX-touchStart.clientX>Math.abs(end.clientY-touchStart.clientY)*1.5)closeMenu();
+    if(end&&end.clientX-touchStart.clientX>60&&end.clientX-touchStart.clientX>Math.abs(end.clientY-touchStart.clientY)*1.5)move('home');
   }
   touchStart=null;
 },{passive:false});
 
-document.addEventListener('pointerdown',()=>document.documentElement.removeAttribute('data-finrate-keyboard'),{capture:true});
 document.addEventListener('keydown',event=>{
-  if(event.key==='Tab')document.documentElement.setAttribute('data-finrate-keyboard','');
   if(!doc())return;
-  if(event.key==='Escape'){if(document.querySelector('dialog[open]'))return;event.preventDefault();if(!currentDrawer?.close())back();return;}
+  if(event.key==='Escape'){if(document.querySelector('dialog[open]'))return;event.preventDefault();return back();}
   if(!['amount','section'].includes(route)||!host.querySelector('.fr-keypad')||event.metaKey||event.ctrlKey||event.altKey||event.target.matches('input,textarea'))return;
   if(/^\d$/.test(event.key)||[',','.','Backspace'].includes(event.key)){
     event.preventDefault();enterKey(event.key==='Backspace'?'backspace':event.key==='.'?',':event.key);

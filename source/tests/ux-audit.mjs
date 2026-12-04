@@ -10,13 +10,13 @@ import {scope,serveFixture,fixture} from './fixture-server.mjs';
 const baseline='8fd14ef2dd5951069b03022751cf076738da8819';
 const results=process.env.FINRATE_UX_SCREENSHOTS || 'verification/ux-audit';
 const cached=new Map();
-const formats={html:'text/html; charset=utf-8',js:'application/javascript',css:'text/css',png:'image/png',webp:'image/webp',webmanifest:'application/manifest+json'};
+const formats={html:'text/html; charset=utf-8',js:'application/javascript',css:'text/css',png:'image/png',webmanifest:'application/manifest+json'};
 let before=false;
 const server=createServer(async(req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
   if(serveFixture(path,res))return;
   const name=path.slice(scope.length)||'index.html';
-  if(!path.startsWith(scope)||!/^[a-z0-9-]+\.(html|js|css|png|webp|webmanifest)$/.test(name))return res.writeHead(404).end();
+  if(!path.startsWith(scope)||!/^[a-z0-9-]+\.(html|js|css|png|webmanifest)$/.test(name))return res.writeHead(404).end();
   try{
     if(before&&!cached.has(name))cached.set(name,execFileSync('git',['show',baseline+':'+name],{stdio:['ignore','pipe','ignore']}));
     const bytes=before?cached.get(name):await readFile(join('site',name));
