@@ -1,8 +1,7 @@
-import {formatEntryMoney} from './amount-pad.mjs';
-import {accountCardContents, amountText, dateText, drawer, esc, heading, icon, monthHeader, monthText, primary, categoryLabel, operationRows, budgetBar, selectionMark, accountMark, accountFieldContents} from './screens.mjs';
+import {accountCardContents, amountText, dateText, esc, heading, icon, monthHeader, primary, categoryLabel, operationRows, budgetBar, selectionMark} from './screens.mjs';
 
 export const link = (label, action, id='', detail='') =>
-  `<button type="button" class="np-link" data-section-action="${action}" data-id="${esc(id)}"><span><span class="fr-section-name"><span class="fr-press-label">${esc(label)}</span></span>${detail}</span></button>`;
+  `<button type="button" class="np-link" data-section-action="${action}" data-id="${esc(id)}"><span><span class="fr-section-name">${esc(label)}</span>${detail}</span></button>`;
 export const choice = (label,action,id,selected,detail='') =>
   `<button type="button" class="fr-selection-choice" data-section-action="${action}" data-id="${esc(id)}" aria-pressed="${selected}"><span>${esc(label)}${detail}</span>${selectionMark(selected)}</button>`;
 export {budgetBar};
@@ -16,61 +15,33 @@ export const plus = (action,label) => `<button class="fr-category-new" type="but
 export const calendarIcon = () => icon('calendar');
 export const actionButton = (label,action,id='') => `<button type="button" class="fr-section-secondary" data-section-action="${action}" data-id="${esc(id)}">${esc(label)}</button>`;
 export const tabs = (items,current) => `<div class="fr-section-tabs">${items.map(([id,label])=>`<button type="button" data-section-action="tab" data-id="${id}" aria-pressed="${id===current}">${esc(label).replaceAll('\n','<br>')}</button>`).join('')}</div>`;
-const option = (value,label,selected,accountType) => `<option value="${esc(value)}" ${accountType?`data-account-type="${esc(accountType)}"`:''} ${String(selected)===String(value)?'selected':''}>${esc(label)}</option>`;
-export function dateFieldText(value,label) {
-  return value?dateText(value):label;
-}
-
-export function field({key,label,type='text',options,placeholder=label,required=true,maxlength=100,min,max},value) {
-  if(type==='date'){
-    return `<div class="fr-section-field fu-date-field">
-      <button type="button" class="fu-date-trigger" data-date-open aria-haspopup="dialog" aria-expanded="false"
-        aria-label="${esc(value ? label+' '+dateText(value) : label)}"><span data-date-display>${esc(dateFieldText(value,label))}</span></button>
-      <input type="hidden" name="${esc(key)}" value="${esc(value)}" data-date-value data-label="${esc(label)}"
-        ${min?`data-min="${esc(min)}"`:''} ${max?`data-max="${esc(max)}"`:''} ${required?'data-required':''}>
-    </div>`;
-  }
-  if(type==='money'){
-    return `<label class="fr-section-field fu-money-field">
-      <input type="text" inputmode="decimal" data-decimal name="${esc(key)}"
-        value="${esc(formatEntryMoney(value))}" aria-label="${esc(label)}" aria-description="В рублях"
-        placeholder="${esc(label==='Сумма'?'Сумма':placeholder)}" maxlength="32" ${required?'required':''} autocomplete="off">
-      <span aria-hidden="true" ${/\d/.test(String(value??''))?'':'hidden'}>₽</span>
-    </label>`;
-  }
-  if(type==='income-schedule'){
-    return `<div class="fr-section-field"><button type="button" class="fr-field-trigger fu-schedule-trigger"
-      data-section-action="income-schedule" aria-haspopup="dialog" aria-expanded="false"><span>${esc(label)}</span>${icon('down')}</button></div>`;
-  }
+const decimal = value => String(value ?? '').replace('.',',');
+const option = (value,label,selected) => `<option value="${esc(value)}" ${String(selected)===String(value)?'selected':''}>${esc(label)}</option>`;
+export function field({key,label,type='text',options,placeholder=label,required=true,maxlength=100,min,max,hideLabel=false},value) {
   if(type==='account-picker'){
-    const [,name,accountType]=options.find(([id])=>id===value&&id)||[];
-    return `<div class="fr-section-field"><button type="button" class="fr-field-trigger" data-section-action="form-account" aria-label="${esc(name?label+': '+name:label)}">
-      ${accountFieldContents(name||label,accountType)}${icon('down')}</button></div>`;
+    const account=options.find(([id])=>id===value&&id);
+    const [id,name,mark]=account||[];
+    return `<div class="fr-section-field"><button type="button" class="fr-form-account" data-section-action="form-account" aria-label="Счёт: ${esc(name||'Выбрать счёт')}">
+      <span class="fr-form-account-copy"><strong>${esc(name||'Выбрать счёт')}</strong>${id?mark:''}</span></button></div>`;
   }
-  if(type==='category-picker'){
-    const selected=options.find(([id])=>id&&id===value)?.[1];
-    return `<div class="fr-section-field">
-      <button type="button" class="fr-field-trigger" data-section-action="form-category-open"
-        aria-label="${esc(selected?label+': '+selected:label)}"><span>${esc(selected||label)}</span>${icon('forward')}</button></div>`;
-  }
+  if(type==='category-picker')return `<div class="fr-section-field">
+    <button type="button" class="fr-field-trigger" data-section-action="form-category-open" aria-label="${esc(label)}">${esc(options.find(([id])=>id===value)?.[1]||'Выбрать категорию')}</button></div>`;
   if(options){
-    const [,caption,accountType]=options.find(([id])=>String(id)===String(value))||[];
-    const display=caption&&caption!=='Выбрать'?caption:label;
-    const isAccount=key==='accountId';
-    return `<div class="fr-section-field fr-select-field" ${isAccount?'data-account-field':''}>
-    <button type="button" class="fr-field-trigger" data-select-trigger="${esc(key)}" aria-label="${esc(label)}" aria-haspopup="dialog" aria-expanded="false">${isAccount?accountFieldContents(display,accountType):`<span data-select-caption>${esc(display)}</span>`}${icon('down')}</button>
-    <select tabindex="-1" aria-hidden="true" aria-label="${esc(label)}" name="${esc(key)}" data-empty-label="${esc(label)}" ${required?'required':''}>${options.map(([id,label,type])=>option(id,label,value,isAccount?type:undefined)).join('')}</select></div>`;
+    const caption=options.find(([id])=>String(id)===String(value))?.[1];
+    return `<div class="fr-section-field fr-select-field">
+    <button type="button" class="fr-field-trigger" data-select-trigger="${esc(key)}" aria-label="${esc(label)}" aria-haspopup="dialog" aria-expanded="false"><span data-select-caption>${esc(caption&&caption!=='Выбрать'?caption:label)}</span>${icon('down')}</button>
+    <select tabindex="-1" aria-hidden="true" aria-label="${esc(label)}" name="${esc(key)}" data-empty-label="${esc(label)}" ${required?'required':''}>${options.map(([id,label])=>option(id,label,value)).join('')}</select></div>`;
   }
   const control = type==='checkbox'
       ? `<input type="checkbox" aria-label="${esc(label)}" name="${key}" ${value?'checked':''}>`
-      : `<input type="${type}" name="${key}" ${type==='file'?'accept=".json,application/json"':`value="${esc(value)}"`} ${min?`min="${esc(min)}"`:''} ${max?`max="${esc(max)}"`:''} aria-label="${esc(label)}" placeholder="${esc(placeholder)}" maxlength="${maxlength}" ${required?'required':''} autocomplete="off">`;
-  return `<label class="fr-section-field fu-field ${type==='checkbox'?'fr-check-field':''}">${type==='file'?`<span class="fu-field-caption">${esc(label)}</span>`:type==='checkbox'?`<span>${esc(label)}</span>`:''}${control}</label>`;
+      : `<input type="${type==='money'?'text':type}" ${type==='money'?'inputmode="decimal" data-decimal':''} name="${key}" ${type==='file'?'accept=".json,application/json"':`value="${esc(type==='money'?decimal(value):value)}"`} ${min?`min="${esc(min)}"`:''} ${max?`max="${esc(max)}"`:''} aria-label="${esc(label)}" placeholder="${esc(placeholder)}" maxlength="${maxlength}" ${required?'required':''} autocomplete="off">`;
+  return `<label class="fr-section-field fu-field ${type==='checkbox'?'fr-check-field':''}">${!hideLabel&&['date','file'].includes(type)?`<span class="fu-field-caption">${esc(label)}</span>`:type==='checkbox'?`<span>${esc(label)}</span>`:''}${control}</label>`;
 }
 
 export function formScreen({title,fields,values,error,busy,submitLabel='Сохранить',inside='',insideBefore='',danger=false}) {
   return heading(title)+`<form class="fr-section-form" data-section-form><div class="np-body" data-section-scroll>${insideBefore}${
     fields.map(f=>field(f,values[f.key])).join('')
-  }${inside}<p class="fr-create-error" role="alert">${esc(error)}</p></div><button type="submit" class="fr-primary ${danger?'fr-cancel-confirm':''}" ${busy?'disabled':''}>${esc(typeof submitLabel==='function'?submitLabel(values):submitLabel)}</button></form>`;
+  }${inside}<p class="fr-create-error" role="alert">${esc(error)}</p></div><button type="submit" class="fr-primary ${danger?'fr-cancel-confirm':''}" ${busy?'disabled':''}>${esc(submitLabel)}</button></form>`;
 }
 
 export function monthControl(month) {
@@ -82,48 +53,24 @@ export function amountOverview(value,{label='',caption=''}={}) {
   return `<div class="fr-amount-overview">${label?small(label):''}${moneyLabel(value)}${caption?small(caption):''}</div>`;
 }
 
-export function datedCard({amount,label,name,date,account,accountName,status,tone='',detail='',extra=''}) {
-  const accountRow=account||accountName?`<div class="fr-dated-card-account">
-    ${account?`${accountMark(account)}<strong class="fr-account-field-name" title="${esc(account.name)}">${esc(account.name)}</strong>`:
-      `<span>${esc(accountName)}</span>${icon('wallet')}`}
-  </div>`:'';
-  return `<div class="fr-dated-card">
-    ${name||status?`<div class="fr-dated-card-heading">${name?`<h2 title="${esc(name)}">${esc(name)}</h2>`:''}
-      ${status?`<span class="fr-dated-card-status ${tone}">${esc(status)}</span>`:''}</div>`:''}
-    <div class="fr-dated-card-amount">
-      ${label?`<span class="fr-muted">${esc(label)}</span>`:''}${moneyLabel(amount)}
+export function summary(month, budget, {familiar,accounts,planned,distributed,goals,hasSavings,includeSavings,hasPayments}) {
+  const result = amountText(budget.monthResult);
+  return heading('Сводка')+monthControl(month)+body(
+    `<div class="fr-summary-card">
+      <button type="button" class="fr-month-result" data-action="month-result-info" aria-haspopup="dialog"><strong class="np-money ${result.length>11?'fr-result-long':''}" data-fit-money aria-label="Результат месяца ${esc(result)}">${result}</strong>
+      </button>
+      <button type="button" class="fr-summary-more" data-section-action="summary-more">Ещё</button>
     </div>
-    ${date?`<div class="fr-dated-card-date"><time datetime="${esc(date)}">${esc(dateText(date))}</time>${icon('calendar')}</div>`:''}
-    ${detail?`<p class="fr-dated-card-detail">${esc(detail)}</p>`:''}
-    ${accountRow}
-    ${extra?`<div class="fr-dated-card-extra">${extra}</div>`:''}
-  </div>`;
-}
-
-export function summary(month, budget, {familiar,distributed,hasSavings,includeSavings,categoriesOpen}) {
-  const categories=budget.categories.filter(c=>!c.savings&&(c.spent>0||distributed&&c.bps>0)).sort((a,b)=>b.spent-a.spent);
-  const categoryRows=categories.map(c=>`<div class="fr-summary-category">${link(c.name,'summary-category',c.id,moneyLabel(c.spent))}
-      ${distributed&&(c.bps>0||c.spent>0)?budgetBar(c.plan,c.spent,c.funded)+small('План '+amountText(c.plan)):''}</div>`).join('');
-  return heading('Подробности месяца')+body(
-    `<p class="fr-plan-period fr-month-detail-period">${esc(monthText(new Date(month+'-15T12:00:00')))}</p>
-    ${budget.hasFacts?`<div class="fr-drawer-totals fr-month-detail-totals">
-      <div><span>Доходы</span><strong class="fr-exact-money" data-drawer-money>${amountText(budget.income)}</strong></div>
-      <div><span>Расходы</span><strong class="fr-exact-money" data-drawer-money>${amountText(budget.expense)}</strong></div>
-    </div>`:'<p class="fr-no-operations">В этом месяце операций пока нет.</p>'}
-    <button type="button" class="fu-help-link fr-summary-help" data-action="month-result-info" aria-haspopup="dialog"><span class="fr-press-label">Как считается итог</span></button>
-    ${budget.hasFacts||distributed?`<details class="fr-summary-disclosure" ${categoriesOpen?'open':''}>
-      <summary>Расходы по категориям${icon('down')}</summary>
-      ${categoryRows||empty('В этом месяце расходов пока нет.')}
-    </details>`:''}
     <dialog class="fr-info-dialog" aria-label="Результат месяца"><div class="fr-info-panel" tabindex="-1" autofocus><strong>Результат месяца</strong>
       <p>Все доходы за месяц минус все расходы за месяц. Остатки счетов и ожидаемые поступления считаются отдельно.</p>
-      ${hasSavings?`<button type="button" class="fr-display-toggle" role="switch" aria-checked="${includeSavings}" data-section-action="toggle-savings">Включать накопления в доступную сумму<span aria-hidden="true"></span></button><p class="fr-create-error" role="status"></p>`:''}</div></dialog>`+
-    (!familiar?`<button type="button" class="fu-help-link fr-summary-help" data-help="summary"><span class="fr-press-label">Как это работает</span></button>`:'')
-  )+drawer('summary','Отчёты за месяц',`<div class="fr-drawer-list fr-choice-list">
-    ${budget.hasFacts?link('Доходы','received')+link('Расходы','summary-expenses'):''}
-    ${link('Операции за месяц','summary-history','',icon('forward'))}
-    ${link('Подробнее о месяце','summary-more','',icon('forward'))}
-  </div>`);
+      ${hasSavings?`<button type="button" class="fr-display-toggle" role="switch" aria-checked="${includeSavings}" data-section-action="toggle-savings">Включать накопления в доступную сумму<span aria-hidden="true"></span></button><p class="fr-create-error" role="status"></p>`:''}</div></dialog>
+`+
+    (!familiar?panel('<div class="fu-intro"><p>Здесь виден результат месяца и на что ушли деньги.</p><button type="button" class="fu-help-link" data-help="summary">Как это работает</button></div>'):'')+
+    (!budget.hasFacts?empty('В этом месяце операций пока нет.'): '')+
+    (budget.hasFacts||distributed?'<h2 class="fr-section-title">Расходы по категориям</h2>':'')+
+    (budget.categories.filter(c=>!c.savings&&(c.spent>0||distributed&&c.bps>0)).map(c=>`<div class="fr-summary-category">${link(c.name,distributed?'share':'category-ops',c.id,moneyLabel(c.spent))}
+      ${distributed&&(c.bps>0||c.spent>0)?budgetBar(c.plan,c.spent,c.funded)+small('План '+amountText(c.plan)):''}</div>`).join('')||(budget.hasFacts||distributed?empty('В этом месяце расходов пока нет.') : ''))
+  );
 }
 
 export function summaryDetails(budget,period,{accounts,planned,goals,hasPayments}){
@@ -144,23 +91,13 @@ export function summaryDetails(budget,period,{accounts,planned,goals,hasPayments
 }
 
 export function goalProgress(goal) {
-  return `<div class="fr-goal-progress">${small('Накоплено')}${moneyLabel(goal.accumulated)}
-    <progress class="fr-goal-meter" max="${goal.target}" value="${Math.min(goal.target,goal.accumulated)}" aria-label="Прогресс накопления"></progress>
-    ${small('Цель '+amountText(goal.target))}${goal.due?small('До '+dateText(goal.due)):''}</div>`;
+  return `<div class="fr-goal-progress">${small('Цель '+amountText(goal.target))}
+    <progress max="${goal.target}" value="${Math.min(goal.target,goal.accumulated)}" aria-label="Прогресс накопления"></progress>
+    ${small('Накоплено '+amountText(goal.accumulated))}</div>`;
 }
 
-export function categoryMonth(category,month,{distributed,hasPlan},operations) {
-  const percent=new Intl.NumberFormat('ru-RU',{style:'percent',maximumFractionDigits:2});
-  const share=distributed?`<div class="np-row"><span>Доля плана</span><strong>${percent.format(category.bps/10000)}</strong></div>`:'';
-  const plan=hasPlan?pair('План',category.plan):'';
-  const comparison=hasPlan?budgetBar(category.plan,category.spent,category.funded):'';
-  return heading(category.name)+monthControl(month)+`<div class="np-body fr-summary-category-body" data-section-scroll>
-    ${panel(pair('Расходы',category.spent)+plan+share+comparison)}
-    <h2 class="fr-section-title">Операции за месяц</h2>${operations}
-  </div>`;
-}
-
-export function shareScreen(state,categories,plan) {
+export function shareScreen(state,categories,plan,step,operations) {
+  const settings=state.single?'':`<button type="button" class="fr-category-new" data-section-action="slider-step" aria-label="Шаг ползунка">${icon('settings')}</button>`;
   const totals=`<div class="np-island fr-share-totals">
     ${state.page==='distribution'?`<div class="np-row fr-plan-basis"><span>План на ${new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric'}).format(new Date(state.month+'-01T12:00:00')).replace(/ г\.$/,'')}</span>${moneyLabel(plan)}</div>`:''}
     <div class="np-row fr-share-free"><span>Свободно к<br>распределению</span><strong data-share-free></strong></div>
@@ -175,12 +112,17 @@ export function shareScreen(state,categories,plan) {
     <div class="fr-share-values"><div><small>План категории</small><strong class="np-money" data-share-amount></strong></div>
       <label class="fr-share-field"><input type="text" inputmode="decimal" data-share-input data-id="${esc(c.id)}" aria-label="Процент ${esc(c.name)}" placeholder="0" value="${esc(state.values[c.id])}"><span>%</span></label>
     </div>
-    <input type="range" min="0" max="100" step="1" value="${Number(state.values[c.id])||0}" data-share-slider data-id="${esc(c.id)}" aria-label="Ползунок ${esc(c.name)}">
+    <input type="range" min="0" max="100" step="${step}" value="${Number(state.values[c.id])||0}" data-share-slider data-id="${esc(c.id)}" aria-label="Ползунок ${esc(c.name)}">
   </div>`).join('')||empty('Категорий пока нет.');
   const error=`<p class="fr-create-error fr-section-error" role="alert">${esc(state.error)}</p>`;
   const save=primary(state.single && state.parentDraft?'Готово':'Сохранить','section-save-share');
-  const top=heading(state.title);
-  return top+(state.fromCategoryMonth?`<p class="fr-share-month">${esc(state.period)}</p>`:'')+totals+(state.page==='distribution'?monthControl(state.month):'')+body((state.page==='distribution'&&!plan?empty('На этот месяц нет ожидаемых поступлений. Плановые суммы появятся, когда вы добавите план дохода.'):'')+panels)+`<div class="fr-action-islands fr-share-actions">${error}${save}</div>`;
+  const top=heading(state.title,'',settings);
+  if(state.categoryHistory){
+    return top+monthControl(state.month)+
+      `<div class="np-body fr-share-history" data-section-scroll>${totals}${panels}${error}
+        <h2 class="fr-section-title">Операции за месяц</h2>${operations}</div><div class="fr-share-save">${save}</div>`;
+  }
+  return top+totals+(state.page==='distribution'?monthControl(state.month):'')+body((state.page==='distribution'&&!plan?empty('На этот месяц нет ожидаемых поступлений. Плановые суммы появятся, когда вы добавите план дохода.'):'')+panels)+error+save;
 }
 
 export function goalCard(goal) {
@@ -188,6 +130,7 @@ export function goalCard(goal) {
     <span class="fr-goal-heading"><strong>${esc(goal.name)}</strong></span>
     ${goalProgress(goal)}
     <span class="fr-goal-available">${small('Доступно потратить')}${moneyLabel(goal.remaining)}</span>
+    ${goal.due?small(dateText(goal.due)):''}
   </button>`;
 }
 
@@ -198,7 +141,7 @@ const closureOutcome = goal => goal.spent?'Накоплено и потраче�
 export function closedGoalCard(goal) {
   return `<button type="button" class="fr-goal-preview fr-closed-goal-preview" data-section-action="closed-goal" data-id="${esc(goal.categoryId)}">
     <span class="fr-goal-heading"><strong>${esc(goal.name)}</strong></span>
-    ${small('Закрыта '+compactDate(goal.date))}${moneyLabel(goal.accumulated)}${small(closureOutcome(goal))}
+    ${small('Закрыта · '+compactDate(goal.date))}${moneyLabel(goal.accumulated)}${small(closureOutcome(goal))}
   </button>`;
 }
 
@@ -213,12 +156,12 @@ export function closedGoalDetail(goal,history,d,expanded) {
     const category = categoryLabel(d,op.allocations[0]?.categoryId);
     const title = op.kind==='refund'?'Возврат':category.name||'Расход';
     const account = d.accounts.find(a=>a.id===op.accountId)?.name;
-    const meta = [compactDate(op.date),account,op.cancelled?'Отменена':''].filter(Boolean).map(small).join('');
+    const meta = [compactDate(op.date),account,op.cancelled?'Отменена':''].filter(Boolean).join(' · ');
     return `<button type="button" class="fr-payment-actions-row" data-operation="${esc(op.id)}" data-cancelled="${!!op.cancelled}">
-      <span>${esc(title)}${meta}</span>${moneyLabel(op.amount)}</button>`;
+      <span>${esc(title)}<small>${esc(meta)}</small></span>${moneyLabel(op.amount)}</button>`;
   }).join('');
   return `<section class="fr-goal-total">${small('Цель закрыта')}${moneyLabel(goal.accumulated)}
-    ${small(closureOutcome(goal))+small(compactDate(goal.date))}</section>`+
+    ${small(closureOutcome(goal)+' · '+compactDate(goal.date))}</section>`+
     '<p class="fr-goal-as-of">На момент закрытия</p>'+goalFacts(facts)+
     (history.changed?'<p class="fr-muted" role="status">Связанные записи изменены после закрытия. Выше — суммы на дату закрытия.</p>':'')+
     (records?`<details data-closed-expenses ${expanded?'open':''}><summary>Расходы${icon('down')}</summary>${records}</details>`:'');
@@ -226,12 +169,12 @@ export function closedGoalDetail(goal,history,d,expanded) {
 
 export function accountCard(account,balance,primaryAccount=false,caption='') {
   return `<button type="button" class="fr-typed-account fr-account-list-item ${primaryAccount?'fr-main-account-row':''}" data-section-action="account" data-id="${esc(account.id)}">
-    ${accountCardContents(account,balance,!primaryAccount)}${caption?small(caption):''}</button>`;
+    ${accountCardContents(account,balance)}${caption?small(caption):''}</button>`;
 }
 
 export function ledgerRow(name,action,id,amount,meta='') {
   return `<button type="button" class="fr-ledger-row" data-section-action="${action}" data-id="${esc(id)}">
-    <span class="fr-ledger-name"><span class="fr-press-label">${esc(name)}</span></span>${moneyLabel(amount)}${meta}</button>`;
+    <span class="fr-ledger-name">${esc(name)}</span>${moneyLabel(amount)}${meta}</button>`;
 }
 
 export function recordHistory(doc,operation) {

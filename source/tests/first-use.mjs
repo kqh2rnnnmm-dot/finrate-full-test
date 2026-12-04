@@ -29,6 +29,14 @@ try {
       if(await details.getAttribute('open')===null)await details.locator('summary').click();
       await button(item).click();
     }
+    async function selectField(key,label){
+      await page.locator(`[data-select-trigger="${key}"]`).click();
+      const dialog=page.locator('dialog[open]');
+      await dialog.getByRole('button',{name:label,exact:true}).click();
+      assert.equal(await dialog.getByRole('button',{name:label,exact:true}).getAttribute('aria-pressed'),'true');
+      await dialog.getByRole('button',{name:'Далее',exact:true}).click();
+      await dialog.waitFor({state:'hidden'});
+    }
     async function enterAmount(value){
       for(const digit of value)await page.keyboard.press(digit);
       await action('next').click();
@@ -45,25 +53,16 @@ try {
       await page.locator('.fr-calendar').waitFor();
       await action('date-next').click();
     }
-    async function openMonth(){
-      await button('Сводка').click();
-      const current=page.locator('[data-section-action=trend-month][aria-current]');
-      if(await current.getAttribute('aria-pressed')!=='true')await current.click();
-      await section('trend-summary').click();
-      await title('Подробности месяца');
-    }
     async function summary(result,{income,expense,accounts,plan,remaining,bars=false}={}){
-      await button('Результат месяца').click();
-      const card=page.locator('.fr-home-number');
-      const signed=Number(result.replaceAll(' ',''))>0?'+'+result:result;
-      assert.equal(normalize(await card.textContent()),income===undefined?'Пока нет операций':signed+' ₽');
+      await button('Сводка').click();
+      const card=page.locator('.fr-month-result .np-money');
+      await card.waitFor();
+      assert.equal(normalize(await card.textContent()),result+' ₽');
+      assert.equal(await page.locator('.fr-month-result .fr-muted').count(),0);
       assert.ok(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-      await openMonth();
-      const categories=page.locator('.fr-summary-disclosure > summary');
-      if(await categories.count())await categories.click();
-      await button('Отчёты за месяц').click();
+      assert.equal(await page.locator('.np-body > .fr-section-panel .np-link').count(),0);
       await section('summary-more').click();
-      await title('Подробнее о месяце');
+      await page.locator('.fr-summary-details').waitFor();
       for(const [label,money] of [['Фактические доходы',income],['Фактические расходы',expense],['Учтённые остатки',accounts],['Планы доходов',plan]]){
         const row=page.locator('.fr-summary-details .np-link').filter({hasText:label});
         if(money===undefined)assert.equal(await row.count(),0,label);
@@ -78,8 +77,7 @@ try {
       assert.equal(await page.locator('.fr-summary-category .fr-budget-bar').count()>0,bars);
       const overflow=await page.locator('.fr-screen').evaluate(node=>node.scrollWidth-node.clientWidth);
       assert.ok(overflow<=1,'summary overflow '+overflow);
-      await button('Отчёты за месяц').click();
-      await back();await back();
+      await back();
     }
     async function newAccount(name,opening,kind){
       await section('account-new').click();
@@ -100,7 +98,7 @@ try {
     await context.setOffline(false);
     await button('Сводка').waitFor();
     await summary('0');
-    await openMonth();
+    await button('Сводка').click();
     assert.equal(await button('Настройки сводки').count(),0);
     await action('month-result-info').click();
     await page.locator('.fr-info-dialog[open]').waitFor();
@@ -108,10 +106,10 @@ try {
     assert.equal(await page.locator('.fr-info-dialog [role=switch]').count(),0);
     await page.mouse.click(4,4);
     await page.locator('.fr-info-dialog[open]').waitFor({state:'hidden'});
-    await back();await back();
+    await back();
     if(mobile)await page.locator('[data-entry=expense]').tap();
     else{
-      const box=await page.locator('.fr-entry-grip').boundingBox();
+      const box=await page.locator('.fr-knob').boundingBox();
       const x=box.x+box.width/2,y=box.y+box.height/2;
       await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x,y-118,{steps:6});await page.mouse.up();
     }
@@ -130,27 +128,26 @@ try {
     await button('Готово').click();
     await action('save').click();
     await summary('−32 500'.replace('−','-'),{income:'0',expense:'32 500'});
-    await openMonth();
-    const fit=page.locator('.fr-month-detail-totals [data-drawer-money]').last();
+    await button('Сводка').click();
+    const fit=page.locator('[data-fit-money]');
     await fit.evaluate(el=>{el.textContent='−999 999 999,99 ₽';});
     await page.evaluate(()=>{window.dispatchEvent(new Event('resize'));});
     const originalSize=await page.viewportSize();
     await page.setViewportSize({width:originalSize.width===320?321:originalSize.width>480?479:originalSize.width-1,height:originalSize.height});
-    await page.waitForFunction(()=>{const el=document.querySelector('.fr-month-detail-totals [data-drawer-money]:last-child');return el.scrollWidth<=el.clientWidth+1;});
+    await page.waitForFunction(()=>{const el=document.querySelector('[data-fit-money]');return el.scrollWidth<=el.clientWidth+1;});
     await page.setViewportSize(originalSize);
-    await page.locator('.fr-summary-disclosure > summary').click();
-    await section('summary-category').filter({hasText:'Продукты'}).click();
+    await section('category-ops').filter({hasText:'Продукты'}).click();
     await title('Продукты');
     assert.equal(await page.locator('.fr-operation-name').count(),0);
     assert.equal(await page.locator('.fr-operation-account').textContent(),'Без счёта');
-    await section('summary-category-more').click();
+    await section('category-history-more').click();
     await section('category-history-browse').click();
     await title('Категории');
     await back();
     await title('Продукты');
-    await back();await back();await back();
-    await page.locator('[data-entry=income]').focus();
-    await page.keyboard.press('Enter');
+    await back();await back();
+    await page.locator('.fr-knob').focus();
+    await page.keyboard.press('ArrowDown');
     await title('Доход');
     await enterAmount('50000');
     await pickCategory('Зарплата');
@@ -201,11 +198,9 @@ try {
     await menu('Планы и отчёты','Планы доходов');
     await section('income-new').click();
     await fill('amount','50000');
-    await section('form-category-open').click();
-    await button('Зарплата').click();
-    await section('form-category-next').click();
+    await selectField('categoryId','Зарплата');
     assert.equal(await button('Помощь по разделу').count(),0);
-    assert.equal(await page.locator('input[name=amount]').inputValue(),'50\u202f000');
+    assert.equal(await page.locator('input[name=amount]').inputValue(),'50000');
     await page.locator('button[type=submit]').click();
     await section('distribution-start').click();
     await title('Распределение плана');
@@ -223,15 +218,15 @@ try {
     await action('section-save-share').click();
     await section('share-scope-pick','month').click();
     await section('share-scope-next').click();
-    await title('Планы доходов');
+    await button('Позже').click();
     await back();await back();
     await summary('16 800',{income:'50 000',expense:'33 200',accounts:'9 500',plan:'50 000',remaining:'50 000',bars:true});
     await menu('Планы и отчёты','Планы доходов');
     assert.equal(await page.locator('.fr-header [data-section-action=income-new]').count(),0);
     const layout=page.locator('.fr-screen');
     assert.equal(await layout.locator(':scope > .fr-header + .fr-month').count(),1);
-    await section('income-source').filter({hasText:'Зарплата'}).waitFor();
-    assert.equal(await layout.getByRole('heading',{name:'Ожидаемые поступления',exact:true}).count(),0);
+    await layout.getByRole('heading',{name:'По плану',exact:true}).waitFor();
+    await layout.getByRole('heading',{name:'Ожидаемые поступления',exact:true}).waitFor();
     const monthTitle=layout.locator('.fr-month-title');
     const currentMonth=await monthTitle.textContent();
     await button('Следующий месяц').click();
@@ -241,8 +236,9 @@ try {
     await section('income-plans-more').click();
     assert.equal(await page.locator('.fu-action-sheet[open] [data-section-action=income-new]').count(),1);
     assert.equal(await button('Закрыть').evaluate(el=>getComputedStyle(el).textDecorationLine),'none');
-    assert.equal(await page.locator('.fu-action-sheet[open] [data-section-action=income-month-receipts]').count(),1);
+    assert.equal(await page.locator('.fu-action-sheet[open] [data-section-action=income-link-source]').count(),1);
     const plansTitle=page.getByRole('heading',{name:'Планы доходов',exact:true});
+    assert.equal(await plansTitle.evaluate(el=>getComputedStyle(el).whiteSpace),'nowrap');
     assert.ok(await plansTitle.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     assert.equal(await button('Действующие').count(),0);
     await section('income-plans-archive').click();
@@ -282,11 +278,16 @@ try {
     await page.locator('[data-screen=amount]').waitFor();
     await back();
 
-    await openMonth();
-    await page.locator('.fr-summary-disclosure > summary').click();
+    await button('Сводка').click();
+    await button('Следующий месяц').click();
+    assert.equal(await page.locator('.fr-summary-category .fr-budget-bar').count(),0);
+    await section('summary-more').click();
+    assert.match(normalize(await page.locator('.fr-summary-details .np-link').filter({hasText:'Планы доходов'}).textContent()),/50 000 ₽/);
+    await back();
+    await button('Предыдущий месяц').click();
     assert.equal(await page.locator('.fr-summary-category .fr-budget-bar').count(),3);
-    await page.locator('.fr-summary-category [data-section-action=summary-category]').filter({hasText:'Продукты'}).click();
-    const history=page.locator('.fr-summary-category-body');
+    await page.locator('.fr-summary-category [data-section-action=share]').filter({hasText:'Продукты'}).click();
+    const history=page.locator('.fr-share-history');
     await history.locator('[data-operation]').first().waitFor();
     const historyHeader=()=>history.evaluate(body=>{
       const screen=body.parentElement;
@@ -307,11 +308,11 @@ try {
     assert.ok(beforeScroll.maskHeight>beforeScroll.monthBottom,'blur covers the whole month control');
     assert.equal(beforeScroll.arrowClickable,true);
     await history.evaluate(el=>{el.scrollTop=el.scrollHeight;});
-    assert.equal(await history.evaluate(el=>el.scrollTop>0),await history.evaluate(el=>el.scrollHeight>el.clientHeight));
+    if(mobile)assert.ok(await history.evaluate(el=>el.scrollTop)>0);
     assert.deepEqual(await historyHeader(),beforeScroll);
     await back();
     assert.equal(await page.locator('.fr-summary-category .fr-budget-bar').count(),3);
-    await back();await back();
+    await back();
 
     await menu('Настройки и помощь','Знакомство с FinRate');
     const help=page.locator('[data-screen=help]');

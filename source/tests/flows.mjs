@@ -6,13 +6,13 @@ import binary from '@sparticuz/chromium';
 import {budgetBar} from '../src/screens.mjs';
 import {scope,serveFixture,fixture} from './fixture-server.mjs';
 
-const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.webmanifest':'application/manifest+json','.png':'image/png','.webp':'image/webp'};
+const mime={'.html':'text/html; charset=utf-8','.js':'application/javascript','.css':'text/css','.webmanifest':'application/manifest+json','.png':'image/png'};
 const server=createServer(async(req,res)=>{
   const location=new URL(req.url,'http://localhost').pathname;
   if(serveFixture(location,res))return;
   if(!location.startsWith(scope))return res.writeHead(404).end();
   const name=location.slice(scope.length)||'index.html';
-  if(!/^[a-z0-9-]+\.(html|js|css|webmanifest|png|webp)$/.test(name))return res.writeHead(404).end();
+  if(!/^[a-z0-9-]+\.(html|js|css|webmanifest|png)$/.test(name))return res.writeHead(404).end();
   try{
     const bytes=await readFile('site/'+name);
     res.writeHead(200,{'Content-Type':mime[name.slice(name.lastIndexOf('.'))]}).end(bytes);
@@ -53,7 +53,7 @@ try{
     await button('Закрыть меню').click();
 
     if(mode==='dark'){
-      const knob=await page.locator('.fr-entry-grip').boundingBox();
+      const knob=await page.locator('.fr-knob').boundingBox();
       const x=knob.x+knob.width/2,y=knob.y+knob.height/2;
       await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x,y-106,{steps:10});await page.mouse.up();
     }else await page.locator('[data-entry=expense]').tap();
@@ -64,9 +64,7 @@ try{
     await title('Категория');
     await page.getByRole('searchbox').fill('супермаркет');
     await button('Супермаркеты').click();
-    await page.locator('[data-action=category-next]').click();
     await button('Сегодня').click();
-    await page.locator('[data-action=date-next]').click();
     await title('Счёт');
     await page.locator('[data-account=card]').click();
     await page.locator('[data-action=account-next]').click();
@@ -80,22 +78,17 @@ try{
     await button('Сводка').waitFor();
 
     if(width===390){
-      const knob=await page.locator('.fr-entry-grip').boundingBox();
+      const knob=await page.locator('.fr-knob').boundingBox();
       const x=knob.x+knob.width/2,y=knob.y+knob.height/2;
       await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x,y+106,{steps:10});await page.mouse.up();
     }else await page.locator('[data-entry=income]').tap();
-    await page.locator('[data-screen=amount], [data-section-page=income-choice]').waitFor();
-    if(await button('Другой доход').isVisible()){
-      await button('Другой доход').click();
-      await page.locator('[data-section-action=income-pick-next]').click();
-    }
+    await title('Записать доход');
+    await button('Другой доход').click();
     await title('Доход');
     await page.keyboard.type('500');
     await button('Далее').click();
     await button('Аванс').click();
-    await page.locator('[data-action=category-next]').click();
     await button('Сегодня').click();
-    await page.locator('[data-action=date-next]').click();
     await page.locator('[data-account=cash]').click();
     await page.locator('[data-action=account-next]').click();
     await button('Изменить сумму').click();
@@ -104,18 +97,10 @@ try{
     await button('Сохранить').click();
     await button('Сводка').waitFor();
 
-    const openMonth=async()=>{
-      await button('Сводка').click();
-      await page.locator('[data-section-action=trend-summary]').click();
-    };
-    const received=async()=>{
-      await openMonth();
-      await button('Отчёты за месяц').click();
-      await page.locator('[data-section-action=received]').click();
-    };
-    await button('Результат месяца').click();
-    assert.match(await page.locator('.fr-home-number').innerText(),/37,5/);
-    await received();
+    await button('Сводка').click();
+    assert.match(await page.locator('.fr-month-result').innerText(),/37,5/);
+    await button('Ещё').click();
+    await page.locator('[data-section-action=received]').click();
     assert.equal(await page.locator('[data-operation]').count(),1);
     assert.match(await page.locator('[data-operation]').innerText(),/Аванс/);
     await page.locator('[data-operation]').click();
@@ -128,9 +113,10 @@ try{
     await title('Получено');
     assert.match(await page.locator('[data-operation]').innerText(),/50/);
     await back();
-    await button('Отчёты за месяц').click();
-    await back();await back();
+    await button('Закрыть').click();
+    await back();
 
+    await button('Открыть меню').click();
     await button('Операции').click();
     await page.getByRole('searchbox').fill('Продолжение');
     assert.equal(await page.locator('[data-operation]').count(),1);
@@ -139,20 +125,25 @@ try{
     await button('Отменить операцию').click();
     await title('Операции');
     assert.match(await page.locator('[data-operation]').innerText(),/отменена/);
-    await button('Главная').click();
-    await button('Результат месяца').click();
-    assert.match(await page.locator('.fr-home-number').innerText(),/50/);
+    await back();
+    await button('Закрыть меню').click();
+    await button('Сводка').click();
+    assert.match(await page.locator('.fr-month-result').innerText(),/50/);
 
     const existing=await page.evaluate(async()=> (await indexedDB.databases()).map(db=>db.name).sort());
     assert.deepEqual(existing,['finrate-full-test-restart-v1']);
     await page.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));
     await context.setOffline(true);
     await page.reload();
-    await received();
+    await button('Сводка').click();
+    await button('Ещё').click();
+    await page.locator('[data-section-action=received]').click();
     assert.equal(await page.locator('[data-operation]').count(),1);
     assert.deepEqual(errors,[]);
     await back();
-    await button('Отчёты за месяц').click();
+    await button('Закрыть').click();
+    const resultFont=await page.locator('.fr-month-result strong').evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
+    assert.ok(resultFont>=28,'Monthly result is the largest amount');
     const meter=page.locator('[data-test-meter] .fr-category-meter');
     await page.locator('[data-section-scroll]').evaluate((el,markup)=>{
       el.insertAdjacentHTML('afterbegin', '<div data-test-meter>'+markup+'</div>');
@@ -168,19 +159,23 @@ try{
     assert.ok(Math.abs(marker.spentWidth-marker.width/2)<1);
     assert.equal(marker.color,mode==='dark'?'rgb(243, 116, 124)':'rgb(191, 66, 76)');
     await page.locator('[data-test-meter]').evaluate(el=>el.remove());
-    await page.locator('[data-action=month-result-info]').click();
+    const monthBefore=await page.locator('.fr-month-title').innerText();
+    const nextMonth=button('Следующий месяц');
+    const nextMonthBox=await nextMonth.boundingBox();
+    await button('Как считается результат месяца').click();
     await page.getByRole('dialog').waitFor();
-    await page.touchscreen.tap(4,4);
+    await page.touchscreen.tap(nextMonthBox.x+nextMonthBox.width/2,nextMonthBox.y+nextMonthBox.height/2);
     await page.getByRole('dialog').waitFor({state:'hidden'});
-    await back();await back();
+    assert.equal(await page.locator('.fr-month-title').innerText(),monthBefore);
+    await nextMonth.click();
+    assert.notEqual(await page.locator('.fr-month-title').innerText(),monthBefore);
+    await back();
     await page.locator('[data-entry=expense]').tap();
     for(const key of ['1','0','0'])await button(key).tap();
     await button('Далее').click();
     await page.getByRole('searchbox').fill('супермаркет');
     await button('Супермаркеты').click();
-    await page.locator('[data-action=category-next]').click();
     await button('Сегодня').click();
-    await page.locator('[data-action=date-next]').click();
     const accountNext=page.locator('[data-action=account-next]');
     assert.equal(await accountNext.isEnabled(),true);
     await page.locator('[data-account=spare]').tap();
@@ -188,7 +183,6 @@ try{
     await button('Сделать перевод').click();
     await title('Откуда');
     await page.locator('[data-section-action=transfer-pick][data-id=card]').click();
-    await page.locator('[data-section-action=transfer-picker-next]').click();
     const destination=page.locator('[data-section-action=transfer-target]');
     assert.equal(await destination.isDisabled(),true);
     assert.match(await destination.innerText(),/Запасная карта/);

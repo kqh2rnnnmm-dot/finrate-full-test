@@ -36,7 +36,7 @@ function calculate(d,period){
 function row(d,r,totals){
  const c=category(d,r.categoryId),parent=c.parentId?resolveCategory(d,c.parentId):null,spent=totals.get(c.id)||0n,target=BigInt(r.amount),remaining=target>spent?target-spent:0n,exceeded=spent>target?spent-target:0n,threshold=BigInt(limitSettings(d).percent),percent=spent*10000n/target;
  const state=spent>target?'exceeded':spent===target?'reached':spent*100n>=target*threshold?'near':'normal';
- return {...copy(r),name:c.name,categoryName:parent?parent.name+' / '+c.name:c.name,categoryArchived:!!(c.archived||parent?.archived),spent:safe(spent),remaining:safe(remaining),exceeded:safe(exceeded),exactSpent:spent.toString(),exactRemaining:remaining.toString(),exactExceeded:exceeded.toString(),state,percent:safe(percent)===null?null:Number(percent)/100,ratio:spent<=0n?0:spent>=target?1:Number(spent*10000n/target)/10000,overflow:[spent,remaining,exceeded].some(n=>safe(n)===null)};
+ return {...copy(r),name:c.name,categoryName:parent?parent.name+' · '+c.name:c.name,categoryArchived:!!(c.archived||parent?.archived),spent:safe(spent),remaining:safe(remaining),exceeded:safe(exceeded),exactSpent:spent.toString(),exactRemaining:remaining.toString(),exactExceeded:exceeded.toString(),state,percent:safe(percent)===null?null:Number(percent)/100,ratio:spent<=0n?0:spent>=target?1:Number(spent*10000n/target)/10000,overflow:[spent,remaining,exceeded].some(n=>safe(n)===null)};
 }
 export function limits(d,period){month(period);const rules=data(d).rules.filter(r=>r.period===period);if(!rules.length)return [];const totals=calculate(d,period);return rules.map(r=>row(d,r,totals));}
 export function limit(d,id){const r=find(d,id);return row(d,r,calculate(d,r.period));}

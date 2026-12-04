@@ -5,13 +5,13 @@ import {chromium} from 'playwright';
 import binary from '@sparticuz/chromium';
 import {scope,serveFixture,fixture} from './fixture-server.mjs';
 
-const mime={html:'text/html; charset=utf-8',js:'application/javascript',css:'text/css',webmanifest:'application/manifest+json',png:'image/png',webp:'image/webp'};
+const mime={html:'text/html; charset=utf-8',js:'application/javascript',css:'text/css',webmanifest:'application/manifest+json',png:'image/png'};
 const server=createServer(async(req,res)=>{
   const path=new URL(req.url,'http://localhost').pathname;
   if(serveFixture(path,res))return;
   const name=path.slice(scope.length)||'index.html';
   try {
-    if(!path.startsWith(scope)||!/^[a-z0-9-]+\.(html|js|css|webmanifest|png|webp)$/.test(name))return res.writeHead(404).end();
+    if(!path.startsWith(scope)||!/^[a-z0-9-]+\.(html|js|css|webmanifest|png)$/.test(name))return res.writeHead(404).end();
     const bytes=await readFile('site/'+name);
     res.writeHead(200,{'Content-Type':mime[name.split('.').at(-1)]}).end(bytes);
   }catch{res.writeHead(404).end();}
