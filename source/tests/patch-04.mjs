@@ -15,7 +15,7 @@ const samples={layout:'LAYOUT_FOLLOWUP_CANDIDATE.html',credit:'CREDIT_ARCHIVE_CA
 const layout=await readFile(join(references,samples.layout),'utf8');
 assert.equal(createHash('sha256').update(layout).digest('hex'),'62666e36b71b71d7c0de474f36a645178e4b137bdbb2822f2bc815805f17d705');
 const credit=await readFile(join(references,samples.credit),'utf8');
-const types={html:'text/html; charset=utf-8',js:'application/javascript',css:'text/css',png:'image/png',webmanifest:'application/manifest+json'};
+const types={html:'text/html; charset=utf-8',js:'application/javascript',css:'text/css',png:'image/png',webp:'image/webp',webmanifest:'application/manifest+json'};
 
 const layoutHarness=`window.sample={
   goal(screen){
@@ -60,7 +60,7 @@ const server=createServer(async(req,res)=>{
     }
     const legacy=path.startsWith('/before/');
     const name=path.slice(legacy?'/before/'.length:scope.length)||'index.html';
-    if((!legacy&&!path.startsWith(scope))||!/^[a-z0-9-]+\.(html|js|css|png|webmanifest)$/.test(name))return res.writeHead(404).end();
+    if((!legacy&&!path.startsWith(scope))||!/^[a-z0-9-]+\.(html|js|css|png|webp|webmanifest)$/.test(name))return res.writeHead(404).end();
     if(legacy&&!priorFiles.has(name))priorFiles.set(name,execFileSync('git',['show',prior+':'+name]));
     res.writeHead(200,{'Content-Type':types[name.split('.').at(-1)]}).end(legacy?priorFiles.get(name):await readFile(join('site',name)));
   }catch{res.writeHead(404).end();}

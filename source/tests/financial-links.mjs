@@ -252,3 +252,18 @@ test('A refund on a fully paid card credits only own funds and a debit refund re
   assert.equal(totals(d).balances.bank,1993000);
   assert.equal(totals(d).expense,2000);
 });
+
+test('Recurring plans retain multiple days and one occurrence per date',()=>{
+  const d=setup();
+  const common={id:'recurring',name:'Тестовый план',amount:50000,accountId:'bank',categoryId:'salary',weekday:1,day:31,month:4};
+  incomes.saveRecurringIncome(d,{...common,repeat:'weekly',days:[1,5]},'2026-04-01');
+  assert.deepEqual(incomes.incomeOccurrences(d,'2026-04-01','2026-04-10').map(o=>o.date),[
+    '2026-04-03','2026-04-06','2026-04-10'
+  ]);
+  incomes.saveRecurringIncome(d,{...common,repeat:'monthly',days:[15,30,31]},'2026-04-11');
+  assert.deepEqual(incomes.incomeOccurrences(d,'2026-04-11','2026-04-30').map(o=>o.date),['2026-04-15','2026-04-30']);
+  assert.throws(()=>incomes.saveRecurringIncome(d,{...common,repeat:'yearly',days:[20,31]},'2026-05-01'));
+  incomes.saveRecurringIncome(d,{...common,repeat:'yearly',days:[20,25]},'2026-05-01');
+  validateDocument(d);
+  assert.deepEqual(incomes.incomeOccurrences(d,'2027-04-01','2027-04-30').map(o=>o.date),['2027-04-20','2027-04-25']);
+});

@@ -14,7 +14,7 @@ const unified='LAYOUT_FOLLOWUP_CANDIDATE.html';
 const referenceHash=createHash('sha256').update(await readFile(join(references,unified))).digest('hex');
 assert.equal(referenceHash,'62666e36b71b71d7c0de474f36a645178e4b137bdbb2822f2bc815805f17d705');
 const inputs=new Set([unified,'TRANSFER_FINAL_CANDIDATE.html','TRANSFER_AMOUNT_CANDIDATE.html','CREDIT_ARCHIVE_CANDIDATE.html']);
-const mime={html:'text/html; charset=utf-8',js:'application/javascript',css:'text/css',png:'image/png',webmanifest:'application/manifest+json'};
+const mime={html:'text/html; charset=utf-8',js:'application/javascript',css:'text/css',png:'image/png',webp:'image/webp',webmanifest:'application/manifest+json'};
 function alignSample({d,kind}) {
   if(kind==='unified'){
     const shares=d.rates.at(-1).shares;
@@ -81,7 +81,7 @@ const server=createServer(async(req,res)=>{
       res.writeHead(200,{'Content-Type':mime.html}).end(html.replace(marker,()=>harness+marker));
     }else if(path.startsWith(scope)){
       const name=path.slice(scope.length)||'index.html';
-      if(!/^[a-z0-9-]+\.(html|js|css|png|webmanifest)$/.test(name))return res.writeHead(404).end();
+      if(!/^[a-z0-9-]+\.(html|js|css|png|webp|webmanifest)$/.test(name))return res.writeHead(404).end();
       res.writeHead(200,{'Content-Type':mime[name.split('.').at(-1)]}).end(await readFile(join('site',name)));
     }else res.writeHead(404).end();
   }catch{res.writeHead(404).end();}

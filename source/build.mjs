@@ -13,7 +13,8 @@ const {outputFiles:[bundle]} = await build({
 const worker = await readFile('src/sw.js','utf8');
 const shell = await readFile('src/index.html','utf8');
 const styles = await readFile('src/styles.css');
-const fixed = ['manifest.webmanifest','icon-192.png','icon-512.png','apple-touch-icon.png'];
+const fixed = ['manifest.webmanifest','icon-192.png','icon-512.png','apple-touch-icon.png',
+  'entry-grain.png','entry-grip-light.webp','entry-grip-dark.webp'];
 const files = new Map(await Promise.all(fixed.map(async name=>[name,await readFile('src/'+name)])));
 const inputs = [release,worker,shell,styles,bundle.contents,...files.values()];
 const id = digest(inputs.map(digest).join('')).slice(0,16);

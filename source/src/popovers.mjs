@@ -1,14 +1,18 @@
-import {selectionMark} from './screens.mjs';
+import {accountFieldContents,selectionMark} from './screens.mjs';
 
 const activeAnimations=new WeakMap();
 const reducedMotion=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
-export function animatePopover(panel,closing=false){
+export function animatePopover(panel,closing=false,{stationary=false,edge}={}){
   if(!panel||reducedMotion())return Promise.resolve();
   const style=getComputedStyle(panel);
   const current={opacity:style.opacity,transform:style.transform};
   activeAnimations.get(panel)?.cancel();
-  const compact={opacity:0,transform:'translateY(5px) scale(.985)'},full={opacity:1,transform:'translateY(0) scale(1)'};
-  const animation=panel.animate(closing?[current,compact]:[compact,full],{
+  const compact=edge?{opacity:1,transform:edge==='top'?'translateY(-100%)':'translateY(100%)'}:
+    {opacity:0,transform:'translateY(5px) scale(.985)'};
+  const full={opacity:1,transform:edge?'translateY(0)':'translateY(0) scale(1)'};
+  const frames=stationary?(closing?[{opacity:current.opacity},{opacity:0}]:[{opacity:0},{opacity:1}]):
+    (closing?[current,compact]:[compact,full]);
+  const animation=panel.animate(frames,{
     duration:closing?145:220,easing:closing?'ease-in':'cubic-bezier(.17,.86,.29,1)',fill:closing?'forwards':'none'
   });
   activeAnimations.set(panel,animation);
@@ -17,7 +21,7 @@ export function animatePopover(panel,closing=false){
 export function closeAnimatedDialog(dialog){
   if(!dialog.open||dialog.dataset.closing)return;
   dialog.dataset.closing='true';
-  return animatePopover(dialog,true).then(()=>{
+  return animatePopover(dialog,true,{edge:dialog.dataset.edge}).then(()=>{
     dialog.close();
     delete dialog.dataset.closing;
   });
@@ -46,8 +50,12 @@ export function bindSelectPopovers(host){
   host.addEventListener('input',event=>{
     const field=event.target.closest('.fr-select-field');
     if(field&&event.target.matches('select')){
-      const label=event.target.selectedOptions[0]?.textContent;
-      field.querySelector('[data-select-caption]').textContent=label&&label!=='Выбрать'?label:event.target.dataset.emptyLabel||'Выбрать';
+      const option=event.target.selectedOptions[0];
+      const label=option?.textContent;
+      const display=label&&label!=='Выбрать'?label:event.target.dataset.emptyLabel||'Выбрать';
+      if(field.hasAttribute('data-account-field')){
+        field.querySelector('.fr-account-field-copy').outerHTML=accountFieldContents(display,option?.dataset.accountType);
+      }else field.querySelector('[data-select-caption]').textContent=display;
     }
   });
   host.addEventListener('click',event=>{
@@ -78,10 +86,18 @@ export function bindSelectPopovers(host){
     for(const option of options){
       const button=document.createElement('button');
       button.type='button';
-      const label=document.createElement('span');
-      label.textContent=option.textContent;
-      label.title=option.textContent;
-      button.append(label);
+      if(field.hasAttribute('data-account-field')){
+        button.innerHTML=accountFieldContents(option.textContent,option.dataset.accountType,true);
+        button.setAttribute('aria-label',option.textContent);
+        const type=button.querySelector('.fr-type-mark')?.textContent;
+        if(type)button.setAttribute('aria-description',type);
+      }else{
+        const label=document.createElement('span');
+        label.textContent=option.textContent;
+        label.title=option.textContent;
+        label.className='fr-press-label';
+        button.append(label);
+      }
       button.insertAdjacentHTML('beforeend',selectionMark(option.selected));
       button.setAttribute('aria-pressed',String(option.selected));
       button.onclick=()=>{
@@ -108,7 +124,6 @@ export function bindSelectPopovers(host){
     panel.showModal();
     panel.focus({preventScroll:true});
     anchorPopover(panel,trigger);
-    pressFeedback(trigger);
     animatePopover(panel);
   });
 }
