@@ -1779,7 +1779,7 @@ html {background:var(--fr-mobile-theme)}
 }
 #finrate [data-drawer-surface=home] .fr-drawer-totals > :last-child {text-align:end}
 #finrate [data-drawer-surface=home] .fr-drawer-list .fr-exact-money {max-width:48%;text-align:end}
-#finrate .fr-screen:has(>[data-category-results]) > .fr-primary,
+#finrate .fr-screen > .fr-payment-actions-list[data-category-results] + .fr-primary,
 #finrate .fr-screen > .fr-share-actions {z-index:5}
 #finrate .fr-share-actions .fr-section-error {margin:0}
 #finrate .fr-screen:has(>[data-category-results]):has(.fr-operation-create-menu)::before {visibility:hidden}

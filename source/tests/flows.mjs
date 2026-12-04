@@ -34,6 +34,15 @@ try{
     const button=name=>page.getByRole('button',{name,exact:true});
     const title=name=>page.getByRole('heading',{name,exact:true}).waitFor();
     const back=()=>button('Назад').click();
+    const nextCategory=page.locator('[data-action=category-next]');
+    async function checkCategoryButtonLayer(disabled) {
+      assert.equal(await nextCategory.isDisabled(),disabled);
+      const layers=await nextCategory.evaluate(el=>({
+        button:Number(getComputedStyle(el).zIndex),
+        fade:Number(getComputedStyle(el.parentElement,'::after').zIndex),
+      }));
+      assert.ok(layers.button>layers.fade,'Category Next must sit above the bottom blur: '+JSON.stringify(layers));
+    }
     async function geometry() {
       const overflow=await page.locator('.fr-screen').evaluate(el=>({
         x:el.scrollWidth-el.clientWidth,
@@ -62,9 +71,14 @@ try{
     for(const key of ['1','2','Запятая','5'])await button(key).click();
     await button('Далее').click();
     await title('Категория');
+    await checkCategoryButtonLayer(true);
+    const categories=page.locator('[data-category-results]');
+    await categories.evaluate(list=>{list.scrollTop=list.scrollHeight;});
+    await checkCategoryButtonLayer(true);
     await page.getByRole('searchbox').fill('супермаркет');
     await button('Супермаркеты').click();
-    await page.locator('[data-action=category-next]').click();
+    await checkCategoryButtonLayer(false);
+    await nextCategory.click();
     await button('Сегодня').click();
     await page.locator('[data-action=date-next]').click();
     await title('Счёт');
@@ -92,8 +106,11 @@ try{
     await title('Доход');
     await page.keyboard.type('500');
     await button('Далее').click();
+    await title('Категория');
+    await checkCategoryButtonLayer(true);
     await button('Аванс').click();
-    await page.locator('[data-action=category-next]').click();
+    await checkCategoryButtonLayer(false);
+    await nextCategory.click();
     await button('Сегодня').click();
     await page.locator('[data-action=date-next]').click();
     await page.locator('[data-account=cash]').click();
