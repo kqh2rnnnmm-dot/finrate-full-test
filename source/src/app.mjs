@@ -1,4 +1,4 @@
-import {closeAnimatedDialog,animatePopover,bindSelectPopovers,pressFeedback} from './popovers.mjs';
+import {closeAnimatedDialog,animatePopover,bindSelectPopovers,pressFeedback,focusVisibleChoice} from './popovers.mjs';
 import {spendingRoom, isCredit} from './engine/credit.mjs';
 import {editAmount,normalizedAmount,validAmount,fitEntryMoney} from './amount-pad.mjs';
 import {openHelp,attachHelp} from './first-use-help.mjs';
@@ -66,19 +66,31 @@ let menuParent='home',menuParentScroll=0,restoreMenuSection;
 const drawerStates=new Map();
 let operationParent='home', sectionParent='home', sectionScroll=0, categoryRoot='', fixedAccount='';
 let operationFilters={}, pendingFilters={}, filterQuery='', filterScroll=0, pickedFilters=[];
-let pendingCategory='', pendingDate='';
+let pendingCategory='', pendingDate='', quickReviewBack='amount';
+const expandedQuickCategories=new Set(), expandedFilterCategories=new Set();
+let categoryScroll=0, filterFocus, accountFocus, dateFocus;
+const {reviewHelpKey}=ledger;
+let reviewHelpSeen=false;
+try{reviewHelpSeen=localStorage.getItem(reviewHelpKey)==='seen';}catch{}
+function acknowledgeReviewHelp(){
+  reviewHelpSeen=true;
+  try{localStorage.setItem(reviewHelpKey,'seen');}catch{}
+}
 let note='', error='', busy=false, leave=null, accountChoice='';
 
 const doc=ledger.document;
 const listNode=()=>host.querySelector('.fr-operation-list,.np-body');
-function move(to) { route=to;render(); }
+function move(to) {
+  if(route==='category')categoryScroll=host.querySelector('[data-category-results]')?.scrollTop||0;
+  route=to;render();
+}
 function closeMenu(){
   restoreMenuSection?.();
   restoreMenuSection=null;
   move(menuParent);
   if(listNode())listNode().scrollTop=menuParentScroll;
 }
-function resetDraft(){onOperationSaved=null;categoryRoot='';fixedAccount='';accountChoice='';draft=null;previous=null;initial=null;editing=false;error='';leave=null;}
+function resetDraft(){categoryScroll=0;accountFocus=undefined;dateFocus=undefined;expandedQuickCategories.clear();quickReviewBack='amount';onOperationSaved=null;categoryRoot='';fixedAccount='';accountChoice='';draft=null;previous=null;initial=null;editing=false;error='';leave=null;}
 const sectionRoutes=new Set(['summary','accounts','categories','transfer','payments','income-plans','savings','data-management','credit-intro']);
 const sections=createSections(host,{
   redraw:()=>move('section'),
@@ -106,6 +118,12 @@ function selectRecord(id) {
   }
   return openRecord(id);
 }
+const isQuickExpense=()=>origin==='home'&&draft?.kind==='expense'&&!previous;
+const isDirectIncome=()=>draft?.kind==='income'&&!previous&&
+  (origin==='home'||origin==='section'&&sections.page()==='income-choice');
+const isQuickOperation=()=>isQuickExpense()||isDirectIncome();
+const showQuickCategories=()=>isQuickOperation()&&!editing;
+const operationCategoryOrder=()=>isQuickOperation()?(showQuickCategories()?'remaining':'all'):'';
 const isDirty=()=>JSON.stringify(draft)!==initial;
 function start(kind,context={}){
   resetDraft();
@@ -150,9 +168,11 @@ function filterScreen(){
 }
 function filterCategories(){
   const kinds=['expense','income'].filter(kind=>!pendingFilters.kind||kind===pendingFilters.kind);
-  return kinds.map(kind=>screen.groupedCategoryRows(doc().categories.filter(c=>c.type===kind),filterQuery,
-    c=>screen.categoryChoice(c,pickedFilters.includes(c.id),`data-filter-id="${screen.esc(c.id)}"`,'',true))).join('')||
-    '<p class="fr-no-operations">Категории не найдены.</p>';
+  const selected=category=>pickedFilters.includes(category.id);
+  return kinds.map(kind=>screen.categoryTiles(doc().categories.filter(c=>c.type===kind),{
+    query:filterQuery,expanded:expandedFilterCategories,selected,row:(category,child)=>
+      screen.categoryTileButton(category,`data-filter-id="${screen.esc(category.id)}"`,{child,selected:selected(category)})
+  })).join('')||'<p class="fr-no-operations">Категории не найдены.</p>';
 }
 function returnToOperations(){
   error='';move('operations');listNode().scrollTop=filterScroll;
@@ -174,20 +194,22 @@ function finish(){
 }
 
 function openCategory(){pendingCategory=draft.categoryId;query='';showCreate=false;move('category');}
-function openCalendar(){pendingDate=draft.date;calendar=parseMonth(draft.date);move('date');}
+function openCalendar(){pendingDate=draft.date;dateFocus=draft.date;calendar=parseMonth(draft.date);move('date');}
 const hasAccounts=()=>doc().accounts.some(a=>!a.archived);
 function afterDate(){return fixedAccount?chooseAccount(fixedAccount):hasAccounts()?openAccountSelection():showReview();}
 function selectedCategory(id){
   draft.categoryId=id;
-  if(editing)showReview();else openCalendar();
+  if(isQuickOperation()&&!editing)quickReviewBack=route;
+  if(editing||isQuickOperation())showReview();else openCalendar();
 }
 function showReview(){editing=false;move('review');}
 function openAccountSelection(){
   accountChoice=draft.accountId;
+  accountFocus=accountChoice||'';
   move('account');
 }
 function selectedAccountWarning(){
-  if(draft.kind!=='expense'||!accountChoice)return {};
+  if(draft.kind!=='expense'||!accountChoice||!validAmount(draft.amount))return {};
   const d=doc(),account=d.accounts.find(a=>a.id===accountChoice&&!a.archived), balances=ledger.fact().balances;
   const shortfall=isCredit(account)?Math.max(0,money(draft.amount)-spendingRoom(previous?.accountId===accountChoice?
     {...d,operations:d.operations.filter(o=>o.id!==previous.id)}:d,accountChoice)):expenseShortfall(account,balances[accountChoice],money(draft.amount),previous);
@@ -228,7 +250,8 @@ function back(){
     case 'category':
       if(showCreate){showCreate=false;return render();}
       if(editing)return showReview();
-      buffer=draft.amount;return move('amount');
+      if(!showQuickCategories())buffer=draft.amount;
+      return move('amount');
     case 'date':
       if(editing)return showReview();
       return openCategory();
@@ -239,6 +262,10 @@ function back(){
     case 'review':
       if(previous&&isDirty())return getLeave(finish);
       if(previous)return finish();
+      if(isQuickOperation()){
+        buffer=draft.amount;
+        return quickReviewBack==='category'?openCategory():move('amount');
+      }
       return fixedAccount||!hasAccounts()?openCalendar():openAccountSelection();
     case 'note':
       if(note!==draft.note&&!previous?.cancelled)return getLeave(showReview);
@@ -258,7 +285,10 @@ function edit(field){
   if(field==='category')openCategory();
   if(field==='account'&&!fixedAccount)openAccountSelection();
   if(field==='credit-date'){pendingDate=draft.creditDueDate;calendar=parseMonth(draft.creditDueDate||draft.date);move('credit-date');}
-  if(field==='note'){note=draft.note;move('note');}
+  if(field==='note'){
+    note=draft.note;move('note');
+    if(!note.trim())host.querySelector('textarea:not([readonly])')?.focus({preventScroll:true});
+  }
 }
 
 function enterKey(key){
@@ -268,7 +298,7 @@ function enterKey(key){
   output.textContent=screen.enteredMoney(buffer);
   output.classList.toggle('fr-empty',!buffer);
   fitEntryMoney(output);
-  host.querySelector('[data-action=next]').disabled=!validAmount(buffer);
+  for(const button of host.querySelectorAll('[data-action=next],[data-action=quick-category],[data-action=quick-more]'))button.disabled=!validAmount(buffer);
 }
 
 async function save(){
@@ -349,8 +379,23 @@ function action(id,detail){
     case 'plan-income': return openSection('income-occurrence',{id:detail});
     case 'plan-payment': return openSection('payment-detail',{id:detail});
     case 'help': return move('help');
+    case 'quick-more':
+      if(!showQuickCategories()||!validAmount(buffer))return;
+      draft.amount=normalizedAmount(buffer);
+      return openCategory();
+    case 'quick-category':
+      if(!showQuickCategories()||!validAmount(buffer))return;
+      draft.amount=normalizedAmount(buffer);
+      return selectedCategory(detail);
+    case 'review-help-ok':
+      acknowledgeReviewHelp();
+      render();
+      return host.querySelector('[data-help=operations]')?.focus();
+    case 'review-help-more':
+      acknowledgeReviewHelp();
+      render();
+      return openHelp('operations');
     case 'category-next': if(pendingCategory)return selectedCategory(pendingCategory);return;
-    case 'parent-next': if(categoryForm.parentChoice){categoryForm.parentId=categoryForm.parentChoice;return render();}return;
     case 'date-next':
       if(!pendingDate)return;
       if(route==='credit-date'){draft.creditDueDate=pendingDate;return showReview();}
@@ -366,7 +411,7 @@ function action(id,detail){
       }
       operationFilters={...pendingFilters};filterScroll=0;return returnToOperations();
     case 'filter-category':
-      filterQuery='';pickedFilters=[...(pendingFilters.categories||[])];return move('filter-picker');
+      filterQuery='';expandedFilterCategories.clear();filterFocus=pendingFilters.categories?.at(-1);pickedFilters=[...(pendingFilters.categories||[])];return move('filter-picker');
     case 'filter-category-save':
       pendingFilters.categories=[...pickedFilters];return move('filters');
     case 'section-save-share': case 'transfer-accept': return sections.action(id);
@@ -406,7 +451,11 @@ function action(id,detail){
       draft.amount=normalizedAmount(buffer);
       if(editing)return showReview();
       return openCategory();
-    case 'save': return void save();
+    case 'save': {
+      const account=doc().accounts.find(item=>item.id===draft.accountId);
+      if(isQuickExpense()&&account?.credit?.grace.mode==='statement'&&!draft.creditDueDate)return edit('credit-date');
+      return void save();
+    }
     case 'accept-note':
       if(note.length<=500&&!previous?.cancelled)draft.note=note;
       return showReview();
@@ -425,7 +474,8 @@ function action(id,detail){
     }
     case 'new-category': case 'new-subcategory':
       categoryForm={sub:id==='new-subcategory',name:query.trim(),initial:'',parentId:'',error:''};
-      return move('category-new');
+      move('category-new');
+      return host.querySelector('[data-name]')?.focus({preventScroll:true});
     case 'save-category': return void createCategory();
     case 'stay': return back();
     case 'discard': {const discard=leave.onDiscard;leave=null;return discard();}
@@ -492,9 +542,14 @@ function render(){
     case 'menu': markup=screen.menu(menuGroup,demoMode);break;
     case 'help': markup='';break;
     case 'amount':
-      markup=screen.keypad(draft.kind,buffer,validAmount(buffer));
+      markup=screen.keypad(draft.kind,buffer,validAmount(buffer),undefined,undefined,showQuickCategories()
+        ?screen.quickExpenseFooter(screen.rankedCategories(doc(),draft.kind).slice(0,screen.quickCategoryLimit),validAmount(buffer),draft.categoryId)
+        :undefined);
       break;
-    case 'category': markup=screen.categoryPicker(doc(),{...draft,categoryId:pendingCategory},query,showCreate,categoryRoot);break;
+    case 'category':
+      markup=screen.categoryPicker(doc(),{...draft,categoryId:pendingCategory},query,showCreate,categoryRoot,'operation',
+        operationCategoryOrder(),expandedQuickCategories);
+      break;
     case 'category-new':
       markup=screen.createCategoryScreen(categoryForm,doc().categories.filter(c=>c.type===draft.kind&&!c.parentId&&!c.archived&&!c.mergedInto));break;
     case 'date': markup=screen.calendar(draft.kind,calendar.getFullYear(),calendar.getMonth(),pendingDate,localDate());break;
@@ -504,7 +559,8 @@ function render(){
     case 'review': {
       markup=screen.review(doc(),draft,previous,isDirty(),error,busy,
         doc().accounts.some(a=>a.id===previous?.accountId&&a.archived),
-        previous?.kind==='expense'&&!previous.cancelled&&!previous.referenceId&&refundRemaining(doc(),previous.id).some(x=>x.amount>0));
+        previous?.kind==='expense'&&!previous.cancelled&&!previous.referenceId&&refundRemaining(doc(),previous.id).some(x=>x.amount>0),
+        isQuickOperation()?{today:localDate(),help:!reviewHelpSeen}:null);
       break;
     }
     case 'note': markup=screen.noteScreen(note,previous?.cancelled||doc().accounts.some(a=>a.id===previous?.accountId&&a.archived));break;
@@ -514,7 +570,7 @@ function render(){
       markup=screen.heading('Категории')+
         `<div class="fr-payment-actions-search"><input type="search" data-filter-search aria-label="Поиск категории" placeholder="Поиск"
         value="${screen.esc(filterQuery)}"></div><div class="fr-payment-actions-list">
-        <button type="button" class="fr-operation-picker-choice" data-filter-id="" aria-pressed="${!pickedFilters.length}"><span class="fr-press-label">Все категории</span>${screen.selectionMark(!pickedFilters.length,true)}</button>
+        <div class="fr-category-tile"><div class="fr-category-tile-head">${screen.categoryTileButton({name:'Все категории'},'data-filter-id=""',{selected:!pickedFilters.length})}</div></div>
         <div data-filter-results>${filterCategories()}</div></div>`+screen.primary('Сохранить','filter-category-save');
       break;
     case 'section': markup=sections.render();break;
@@ -539,17 +595,32 @@ function render(){
   openHomeEntry=bindHomeEntry(host.querySelector('.fr-home-entry'),startHomeEntry);
   if(route==='help')openHelp('',false,host.firstElementChild,()=>move('menu'),layoutScreen);
   if(route==='section')sections.restore();
-  else if(route==='amount'&&!editing&&doc().operations.length){
+  else if(route==='review'&&isQuickOperation()&&reviewHelpSeen){
+    attachHelp(host.querySelector('.fr-header .fr-title'),'operations');
+  }else if(route==='amount'&&!editing&&!isQuickOperation()&&doc().operations.length){
     const header=host.querySelector('.fr-header');
     attachHelp(header?.querySelector('.fr-title'),'operations');
+  }
+  const reviewHelp=host.querySelector('.fr-review-first-help');
+  if(reviewHelp){
+    reviewHelp.addEventListener('cancel',event=>event.preventDefault());
+    reviewHelp.showModal();
+    animatePopover(reviewHelp);
   }
   layoutScreen();
   if(route==='section')sections.restoreScroll();
   if(route==='menu')host.querySelector('#fr-menu-panel').scrollTop=menuScroll;
-  if(route==='note')host.querySelector('textarea:not([readonly])')?.focus();
+  if(route==='category'&&!showCreate){
+    host.querySelector('[data-category-results]').scrollTop=categoryScroll;
+    if(pendingCategory)focusChoice('category',pendingCategory);
+  }
+  if(route==='amount'&&showQuickCategories()&&draft.categoryId)focusVisibleChoice(host.querySelector('[data-action=quick-category][aria-pressed=true]'));
+  if(route==='filter-picker'&&filterFocus!==undefined)focusChoice('filter-id',filterFocus);
+  if(route==='account'&&accountFocus!==undefined)focusChoice('account',accountChoice||'');
+  if((route==='date'||route==='credit-date')&&dateFocus)focusChoice('date',pendingDate);
 }
 
-function focusChoice(key,value){host.querySelector(`[data-${key}="${CSS.escape(value)}"]`)?.focus({preventScroll:true});}
+function focusChoice(key,value){focusVisibleChoice(host.querySelector(`[data-${key}="${CSS.escape(value)}"]`));}
 
 function monthChange(delta){
   const date=calendar;
@@ -613,7 +684,7 @@ function openFieldCalendar(trigger){
         month=parseMonth(selected);
         paint();
         grid.querySelector('.fr-calendar-today').focus({preventScroll:true});
-      }else updateSelection();
+      }else {updateSelection();focusVisibleChoice(button);}
       return;
     }
     const delta=Number(button.dataset.month);
@@ -628,6 +699,7 @@ function openFieldCalendar(trigger){
   host.append(dialog);
   trigger.setAttribute('aria-expanded','true');
   dialog.showModal();
+  focusVisibleChoice(grid.querySelector('[data-date][aria-pressed=true]'));
 }
 
 host.addEventListener('click',event=>{
@@ -655,27 +727,40 @@ host.addEventListener('click',event=>{
   if(data.help!==undefined)return openHelp(data.help,data.helpBrief!==undefined);
   if(data.filterId!==undefined){
     const id=data.filterId;
+    filterFocus=id;
     pickedFilters=!id?[]:pickedFilters.includes(id)?pickedFilters.filter(value=>value!==id):[...pickedFilters,id];
     for(const choice of host.querySelectorAll('[data-filter-id]')){
       const selected=choice.dataset.filterId?pickedFilters.includes(choice.dataset.filterId):!pickedFilters.length;
       choice.setAttribute('aria-pressed',String(selected));
-      choice.querySelector('.fr-selection-mark')?.remove();
-      choice.insertAdjacentHTML('beforeend',screen.selectionMark(selected,true));
     }
-    return;
+    return focusVisibleChoice(button);
   }
   if(route==='home'&&data.entry)return openHomeEntry?.(data.entry);
   if(data.sectionAction)return sections.action(data.sectionAction,data.id);
   if(data.action)return action(data.action,data.id);
   if(data.edit)return edit(data.edit);
   if(data.key)return enterKey(data.key);
-  if(data.category){pendingCategory=data.category;const top=host.querySelector('[data-category-results]').scrollTop;render();host.querySelector('[data-category-results]').scrollTop=top;return focusChoice('category',data.category);}
-  if(data.parent){categoryForm.parentChoice=data.parent;render();return focusChoice('parent',data.parent);}
+  if(data.quickFold){
+    const open=button.getAttribute('aria-expanded')!=='true';
+    button.setAttribute('aria-expanded',String(open));
+    button.closest('.fr-category-tile').querySelector('.fr-category-tile-children').hidden=!open;
+    const expanded=route==='section'?sections.expandedCategories():route==='filter-picker'?expandedFilterCategories:expandedQuickCategories;
+    if(open)expanded.add(data.quickFold);
+    else expanded.delete(data.quickFold);
+    focusVisibleChoice(button);
+    return;
+  }
+  if(data.category){pendingCategory=data.category;categoryScroll=host.querySelector('[data-category-results]').scrollTop;return render();}
+  if(data.parent){
+    categoryForm.parentId=data.parent;
+    render();
+    return host.querySelector('[data-name]')?.focus({preventScroll:true});
+  }
   if(data.month)return monthChange(Number(data.month));
   if(data.date){
-    pendingDate=data.date;render();return focusChoice('date',data.date);
+    pendingDate=data.date;dateFocus=data.date;return render();
   }
-  if(data.account!==undefined&&route==='account'){accountChoice=data.account||null;render();return focusChoice('account',data.account);}
+  if(data.account!==undefined&&route==='account'){accountChoice=data.account||null;accountFocus=data.account;return render();}
   if(data.operation)return selectRecord(data.operation);
 });
 function syncDateDisplay(event){
@@ -694,7 +779,7 @@ host.addEventListener('input',event=>{
   const input=event.target;
   if(input.hasAttribute('data-search-category')){
     query=input.value;
-    host.querySelector('[data-category-results]').innerHTML=screen.categoryRows(doc(),draft.kind,pendingCategory,query,categoryRoot);
+    host.querySelector('[data-category-results]').innerHTML=screen.categoryRows(doc(),draft.kind,pendingCategory,query,categoryRoot,'operation',operationCategoryOrder(),expandedQuickCategories);
   }
   if(input.hasAttribute('data-search-operation')){
     operationQuery=input.value;

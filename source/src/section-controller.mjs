@@ -1,10 +1,10 @@
 import {trendScreen} from './experience.mjs';
-import {animatePopover,closeAnimatedDialog} from './popovers.mjs';
+import {animatePopover,closeAnimatedDialog,focusVisibleChoice} from './popovers.mjs';
 import {editAmount,normalizedAmount,validAmount,readEntryMoney,formatEntryMoney,fitEntryMoney} from './amount-pad.mjs';
 import * as ledger from './ledger.mjs';
 import {topics,attachHelp} from './first-use-help.mjs';
 import * as ui from './sections.mjs';
-import {heading, esc, amountText, dateText, recentOperationRows, operationRows, categoryChoice, categoryPicker, categoryRows, accountMark, accountType, accountFieldContents, categoryLabel, keypad, enteredMoney, icon, unsaved, accountChoices, selectionMark, withoutAccount, calendarDays} from './screens.mjs';
+import {heading, esc, amountText, dateText, recentOperationRows, operationRows, categoryTileButton, categoryTiles, parentCategoryTiles, categoryPicker, categoryRows, accountMark, accountType, accountFieldContents, categoryLabel, keypad, enteredMoney, icon, unsaved, accountChoices, selectionMark, withoutAccount, calendarDays} from './screens.mjs';
 import {addAccount, addCategory, archive, money, rename, uid, fail, postings, addSafe, totals} from './engine/model.mjs';
 import {saveOperation, cancelOperation, localDate, refundRemaining} from './engine/operations.mjs';
 import {reconcileAccount, restoreAccount, categoryAction, setAccountPolicy, transferPreview} from './engine/block02.mjs';
@@ -86,6 +86,12 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
   let stack = [];
   let busy = false;
   const state = () => stack.at(-1);
+  const expandedCategories=()=>{
+    const s=state();
+    return s.expandedTiles??=new Set();
+  };
+  const choiceControl=(action,id)=>host.querySelector(
+    `[data-section-action="${CSS.escape(action)}"][data-id="${CSS.escape(id)}"],[data-section-action="${CSS.escape(action)}"]:not([data-id])`);
   const scroll = () => host.querySelector('[data-section-scroll], .fr-operation-list');
   const remember = () => {
     if (!state()) return;
@@ -167,6 +173,9 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
   function form(title,fields,defaults,save,options={}) {
     const values = Object.fromEntries(fields.map(f=>[f.key, defaults[f.key] ?? (f.type==='checkbox'?false:'')]));
     enter('form',{title,fields,values,save,initial:JSON.stringify(values),...options});
+    if(fields.length===1&&!fields[0].type){
+      host.querySelector('[data-section-form] input[type=text]')?.focus({preventScroll:true});
+    }
   }
   async function commit(action,fn,done=pop,apply=ledger.mutate) {
     if (busy) return;
@@ -290,7 +299,7 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
       const categories=stack.at(-2);
       categories.tab=kind;
       categories.query='';
-      if(parentId)categories.expanded=[parentId];
+      if(parentId)categories.expandedTiles=new Set([parentId]);
     }
     pop();
   }
@@ -540,6 +549,14 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
     const account=currentAccount(preferred);
     return account&&!account.archived&&!isCredit(account)?preferred:budget.primaryAccount(doc(),{allowCredit:false})?.id??null;
   }
+  function directPlannedReceipt(row) {
+    if(!row||!row.remaining)return;
+    enter('income-direct-review',{
+      row, operationId:uid(), values:{amount:numeric(row.remaining),date:date(),accountId:draftReceiptAccount(row.accountId)},
+      final:undefined
+    });
+  }
+
   function receipt(row, fromHome=false) {
     const id=uid();
     let accountId=draftReceiptAccount(row.accountId);
@@ -842,13 +859,11 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
         return list('Подтвердить удаление',ui.panel('<p>'+esc(consequences(s.owner.options))+'</p><p>Это действие необратимо. Для восстановления потребуется подходящая резервная копия.</p>')+
           ui.actionButton('Отмена','back')+(s.error?ui.empty(s.error):''))+
           bottom(actionIsland('Удалить данные','reset-apply',busy));
-      case 'form-categories': return categoryPicker(d,{kind:s.kind,categoryId:s.selection},s.query,s.showCreate,'','form');
+      case 'form-categories': return categoryPicker(d,{kind:s.kind,categoryId:s.selection},s.query,s.showCreate,'','form','',expandedCategories());
       case 'form-subcategory-parent':
-        return heading('В какую категорию?')+`<div class="fr-payment-actions-list" data-section-scroll>${
-          d.categories.filter(c=>c.type===s.kind&&!c.parentId&&!c.archived&&!c.mergedInto)
-            .map(c=>categoryChoice(c,c.id===s.selection,`data-section-action="form-subcategory-pick" data-id="${esc(c.id)}"`)).join('')||
-          ui.empty('Сначала создайте категорию.')}</div>
-          <button type="button" class="fr-primary" data-section-action="form-subcategory-next" ${s.selection?'':'disabled'}>Далее</button>`;
+        return heading('В какую категорию?')+`<div class="fr-payment-actions-list" data-section-scroll>${parentCategoryTiles(
+          d.categories.filter(c=>c.type===s.kind&&!c.parentId&&!c.archived&&!c.mergedInto),
+          id=>`data-section-action="form-subcategory-pick" data-id="${id}"`)}</div>`;
       case 'form-accounts': {
         const selected=currentAccount(s.accountId);
         const shortfall=selected&&!selected.archived?paymentShortfall(selected,
@@ -884,10 +899,9 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
               `<span data-category-slide="${id}" ${id===s.tab?'data-current':''}>${label}</span>`) .join('')}</div></div>
           ${moreIsland('category-more')}</div>`;
       }
-      case 'category-parent': return list('В какую категорию?',
-        d.categories.filter(c=>!c.archived&&!c.mergedInto&&!c.parentId&&!budget.savings(d).some(goal=>goal.categoryId===c.id))
-          .map(c=>categoryChoice(c,s.selection===c.id,`data-section-action="category-parent-pick" data-id="${esc(c.id)}"`,ui.small(c.type==='income'?'Доходы':'Расходы'))).join('')||ui.empty('Сначала добавьте категорию.'))+
-        bottom(actionIsland('Далее','category-parent-next',!s.selection));
+      case 'category-parent': return list('В какую категорию?',parentCategoryTiles(
+        d.categories.filter(c=>!c.archived&&!c.mergedInto&&!c.parentId&&!budget.savings(d).some(goal=>goal.categoryId===c.id)),
+        id=>`data-section-action="category-parent-pick" data-id="${id}"`,true));
       case 'category-type-picker': return list('Тип категории',
         [['expense','Расходная'],['income','Доходная'],...(hasIncomePlan(d)?[['savings','Накопительная']]:[])].map(([id,label])=>
           ui.choice(label,'category-type-pick',id,s.selection===id)).join(''))+
@@ -904,7 +918,8 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
           (totals?ui.link('Доля плана','share',c.id,ui.small(totals.bps/100+'%')):'')+
           (children.length?`<section class="fr-section-panel fr-subcategory-panel" aria-labelledby="fr-subcategory-heading">
             <h2 class="fr-section-title" id="fr-subcategory-heading">Подкатегории</h2>
-            ${children.map(child=>ui.link(child.name,'category',child.id)).join('')}
+            <div class="fr-category-tile-children fr-menu-children">${children.map(child=>categoryTileButton(
+              child,`data-section-action="category" data-id="${esc(child.id)}"`,{child:true})).join('')}</div>
           </section>`:''))+onlyMore('category-detail-more');
       }
       case 'category-ops': {
@@ -1017,10 +1032,9 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
         return list('Корректировка',ui.datedCard({amount:o.amount,date:o.date,account:currentAccount(o.accountId),accountName:accountName(o.accountId)}));
       }
       case 'income-choice':
-        return list('Записать доход',ui.monthControl(s.month)+incomeForMonth(s.month).filter(row=>row.remaining>0).map(row=>
-            ui.choice(row.name,'income-pick',row.id,row.id===s.selection,ui.small(dateText(row.date))+ui.moneyLabel(row.remaining))).join('')+
-          ui.choice('Другой доход','income-pick','ordinary',s.selection==='ordinary'))+
-          bottom(actionIsland('Далее','income-pick-next',!s.selection));
+        return list('Записать доход',
+          incomeForMonth(todayMonth()).filter(row=>row.remaining>0).map(row=>expectedIncomeRow(row,'income-direct-pick')).join('')+
+          ui.actionButton('Другой доход','normal-income'));
       case 'income-due':
       case 'income-link-target': {
         const linking=s.page==='income-link-target';
@@ -1038,6 +1052,20 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
         const accounts=accountChoices(d,ledger.fact().balances,s.accountId,'income',budget.primaryAccount(d)?.id,'receipt-account-select');
         return list('Счёт',accounts+withoutAccount(s.accountId,'data-section-action="receipt-account-select"'))+
           bottom(actionIsland('Далее','receipt-account-next',s.accountId!==null&&draftReceiptAccount(s.accountId)!==s.accountId));
+      }
+      case 'income-direct-review': {
+        const v=s.values, received=asAmount(v.amount), hasAccounts=d.accounts.some(a=>!a.archived&&!isCredit(a));
+        return list('Доход',`<section class="fr-section-panel fr-direct-income-card"><h2 class="fr-section-title">${esc(s.row.name)}</h2>`+
+          ui.link('Сумма','income-direct-edit','amount',ui.moneyLabel(received))+
+          ui.link('Дата','income-direct-edit','date',ui.small(v.date===date()?'Сегодня':dateText(v.date)))+
+          (hasAccounts?ui.link('Счёт','income-direct-account','',ui.small(accountName(v.accountId))):ui.small('Без счёта'))+
+          '</section>'+
+          (received<s.row.remaining?ui.panel('<p>Остаток ещё ожидается?</p>'+
+            ui.pair('Осталось',s.row.remaining-received)+
+            ui.choice('Да, ждём остаток','income-direct-final','partial',s.final===false)+
+            ui.choice('Нет, закрыть ожидание','income-direct-final','complete',s.final===true)):'')+
+          (s.error?ui.empty(s.error):''))+
+          bottom(actionIsland('Сохранить','income-direct-save',busy||received<s.row.remaining&&s.final===undefined));
       }
       case 'income-review': {
         const v=s.values;
@@ -1244,40 +1272,34 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
         grid.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
         button.setAttribute('aria-pressed','true');
         confirm.disabled=false;
+        focusVisibleChoice(button);
       }
     });
     paint();
     host.append(dialog);
     trigger.setAttribute('aria-expanded','true');
     dialog.showModal();
+    focusVisibleChoice(grid.querySelector('[aria-pressed=true]'));
   }
 
   function categoryResults(s) {
-    const q=s.query.trim().toLocaleLowerCase('ru');
-    const goals=new Set(budget.savings(doc()).filter(g=>!g.closed).map(g=>g.categoryId));
-    const rows=doc().categories.filter(c=>!c.parentId&&!c.archived&&
+    const d=doc(), month=todayMonth();
+    const goals=new Set(budget.savings(d).filter(goal=>!goal.closed).map(goal=>goal.categoryId));
+    const parents=d.categories.filter(c=>!c.parentId&&!c.archived&&!c.mergedInto&&
       (s.tab==='savings'?goals.has(c.id):c.type===s.tab&&!goals.has(c.id)))
-      .filter(c=>c.name.toLocaleLowerCase('ru').includes(q)||doc().categories.some(child=>child.parentId===c.id&&child.name.toLocaleLowerCase('ru').includes(q)))
-      .sort((a,b)=>Number(budget.rateAt(doc(),b.id,todayMonth())>0)-Number(budget.rateAt(doc(),a.id,todayMonth())>0)||
-        a.name.localeCompare(b.name,'ru'));
-    const month=todayMonth();
-    const overview=s.tab==='expense'&&budget.distributionConfigured(doc(),month)&&incomeForMonth(month).length
-      ?budget.monthlyOverview(doc(),month):null;
-    return rows.map(c=>{
-      const b=overview?.categories.find(r=>r.id===c.id);
-      const children=doc().categories.filter(child=>child.parentId===c.id&&!child.archived&&
-        (c.name.toLocaleLowerCase('ru').includes(q)||child.name.toLocaleLowerCase('ru').includes(q)))
-        .sort((a,b)=>a.name.localeCompare(b.name,'ru'));
-      const open=q||s.expanded?.includes(c.id);
-      return `<div class="fr-category-group-row"><div class="fr-category-group-heading">
-        <button type="button" class="fr-category-group-main" data-section-action="category" data-id="${esc(c.id)}">
-        <strong data-full-name><span class="fr-press-label">${esc(c.name)}</span></strong>${b?`<span class="fr-category-metrics">${ui.small(b.bps/100+'%')}${ui.moneyLabel(b.plan-b.spent)}</span>`:''}</button>
-        <button type="button" class="fr-category-fold" data-section-action="category-fold" data-id="${esc(c.id)}"
-          aria-label="Подкатегории: ${esc(c.name)}" aria-expanded="${!!open}">${icon('down')}</button></div>
-        ${open?`<div class="fr-category-children">${children.map(child=>ui.link(child.name,'category',child.id)).join('')}
-          ${children.length?'':ui.empty('Подкатегорий пока нет.')}</div>`:''}</div>`;
-    }).join('')||(q?ui.link('Создать «'+s.query.trim()+'»','category-new'):ui.empty('Категорий пока нет.'));
-
+      .sort((a,b)=>Number(budget.rateAt(d,b.id,month)>0)-Number(budget.rateAt(d,a.id,month)>0)||a.name.localeCompare(b.name,'ru'));
+    const parentIds=new Set(parents.map(category=>category.id));
+    const children=d.categories.filter(child=>parentIds.has(child.parentId)&&!child.archived&&!child.mergedInto)
+      .sort((a,b)=>a.name.localeCompare(b.name,'ru'));
+    const overview=s.tab==='expense'&&budget.distributionConfigured(d,month)&&incomeForMonth(month).length
+      ?budget.monthlyOverview(d,month):null;
+    const rows=categoryTiles([...parents,...children],{query:s.query,expanded:expandedCategories(),row:(category,child)=>{
+      const budgetRow=overview?.categories.find(row=>row.id===category.id);
+      return categoryTileButton(category,`data-section-action="category" data-id="${esc(category.id)}"`,{
+        child,detail:budgetRow?`<span class="fr-category-metrics">${ui.small(budgetRow.bps/100+'%')}${ui.moneyLabel(budgetRow.plan-budgetRow.spent)}</span>`:''
+      });
+    }});
+    return rows||(s.query.trim()?ui.link('Создать «'+s.query.trim()+'»','category-new'):ui.empty('Категорий пока нет.'));
   }
 
   function renderPayments(s) {
@@ -1353,11 +1375,15 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
 
   function refreshChoice(action,id){
     remember();redraw();
-    host.querySelector(`[data-section-action="${action}"][data-id="${CSS.escape(id)}"]`)?.focus({preventScroll:true});
+    focusVisibleChoice(choiceControl(action,id));
   }
   function action(name,id='') {
     if (busy) return;
     const s=state();
+    const control=choiceControl(name,id);
+    if(s&&control&&(id||control.matches('[aria-pressed],[aria-selected]'))){
+      s.choiceFocus={action:name,id};
+    }
     switch (name) {
       case 'intro-later': return pop();
       case 'back': return back();
@@ -1385,11 +1411,6 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
         if(!incomeForMonth(s.month).length)return enter('distribution-intro',{month:s.month});
         return openShare();
       case 'distribution-add-plan': return incomeForm();
-      case 'income-pick': s.selection=id;return refreshChoice(name,id);
-      case 'income-pick-next':
-        if(s.selection==='ordinary')return startOperation('income',{onSaved:()=>{stack=[];exit();}});
-        if(s.selection)return receipt(incomeRow(s.selection),true);
-        return;
       case 'income-completion-next': if(s.final!==undefined)return s.onChoice(s.final);return;
       case 'account-primary-pick': s.primary=id;return refreshChoice(name,id);
       case 'account-primary-next':
@@ -1462,8 +1483,7 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
         s.selection=id;return refreshChoice(name,id);
       }
       case 'form-subcategory-parent': s.showCreate=false;return enter(name,{kind:s.kind,query:s.query});
-      case 'form-subcategory-pick': s.selection=id;return refreshChoice(name,id);
-      case 'form-subcategory-next': if(s.selection)return action('form-category-new',s.selection);return;
+      case 'form-subcategory-pick': return action('form-category-new',id);
       case 'form-category-new': {
         const categoryId=uid();
         s.showCreate=false;
@@ -1508,9 +1528,8 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
         (linkableIncome().length?ui.actionButton('Связать записанный доход','income-link-source'):''));
       case 'category-detail-more': return categoryActions(true);
       case 'category-parent': return enter(name,{selection:''});
-      case 'category-parent-pick': s.selection=id;return refreshChoice(name,id);
-      case 'category-parent-next': {
-        const parent=currentCategory(s.selection);
+      case 'category-parent-pick': {
+        const parent=currentCategory(id);
         if(parent&&!parent.archived&&!parent.parentId)return categoryForm(parent.id,parent.type);
         return;
       }
@@ -1522,9 +1541,6 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
       }
       case 'category-new': return s.tab==='savings'?goalForm():categoryForm();
       case 'category-add-child': return enter('category-parent',{selection:''});
-      case 'category-fold':
-        s.expanded=s.expanded?.includes(id)?s.expanded.filter(item=>item!==id):[...(s.expanded||[]),id];
-        remember();return redraw();
       case 'subcategory-new': return enter('category-parent',{selection:''});
       case 'category-rename': {const c=currentCategory(s.id);return categoryForm(c.parentId,c.type,c);}
       case 'context-operation': {
@@ -1649,10 +1665,34 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
       case 'income-plans-manage': return enter('income-plans',{month:todayMonth()});
       case 'income-show-month': s.month=id;s.scroll=0;return redraw();
       case 'income-due-pick': return receipt(incomeRow(id),true);
-      case 'receipt-account-select': s.accountId=id||null;remember();redraw();return host.querySelector('[data-section-action=receipt-account-select][aria-pressed=true]')?.focus();
+      case 'receipt-account-select': s.accountId=id||null;remember();redraw();return focusVisibleChoice(host.querySelector('[data-section-action=receipt-account-select][aria-pressed=true]'));
       case 'receipt-account-next':
         if(s.accountId===null||draftReceiptAccount(s.accountId)===s.accountId)return s.accept(s.accountId);
         return;
+      case 'income-direct-pick': return directPlannedReceipt(incomeRow(id));
+      case 'income-direct-edit': {
+        const field=id==='amount'?number('amount','Сумма'):{...day('date','Дата'),max:date()};
+        return form(field.label,[field],s.values,values=>{
+          if(id==='amount'){
+            asAmount(values.amount);
+            if(values.amount!==s.values.amount)s.final=undefined;
+          }
+          s.values={...s.values,...values};
+          return pop();
+        },{submitLabel:'Готово'});
+      }
+      case 'income-direct-account': return enter('receipt-account',{accountId:s.values.accountId,accept:accountId=>{
+        s.values.accountId=accountId;
+        return pop();
+      }});
+      case 'income-direct-final': s.final=id==='complete';return refreshChoice(name,id);
+      case 'income-direct-save': {
+        if(asAmount(s.values.amount)<s.row.remaining&&s.final===undefined)return;
+        return commit('income.receipt',d=>income.confirmPlannedIncome(d,s.row.id,
+          {...amountEntry(s.operationId,'income',s.values,s.row.categoryId),today:date()},{final:s.final===true}),()=>{
+          stack=[];exit();
+        });
+      }
       case 'income-review-save': return s.save();
       case 'income-link-source': return enter(name);
       case 'income-link-source-pick': {
@@ -1769,7 +1809,7 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
     dialog.tabIndex=-1;
     dialog.setAttribute('aria-label',label);
     dialog.innerHTML='<div class="fu-sheet-inner">'+actions+'</div>'+
-      '<button type="button" class="fr-section-secondary" data-sheet-close>Закрыть</button>';
+      '<button type="button" class="fr-section-secondary" data-dialog-primary data-sheet-close>Закрыть</button>';
     host.querySelector('.fr-screen').append(dialog);
     dialog.addEventListener('click',event=>{
       const button=event.target.closest('button');
@@ -1936,7 +1976,7 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
     const input=event.target,s=state();
     if(input.matches('[data-form-category-search]')){
       s.query=input.value;
-      host.querySelector('[data-category-results]').innerHTML=categoryRows(doc(),s.kind,s.selection,s.query,'','form');
+      host.querySelector('[data-category-results]').innerHTML=categoryRows(doc(),s.kind,s.selection,s.query,'','form','',expandedCategories());
       return;
     }
     if (input.matches('[data-section-search]')) {
@@ -2084,9 +2124,15 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
       fitEntryMoney(output);
       host.querySelector('[data-action=transfer-accept]').disabled=!validAmount(s.buffer);
     },
-    render, back, action, remember,
+    render, back, action, remember, expandedCategories,
     restoreScroll(){
       if(scroll())scroll().scrollTop=state().scroll;
+      const s=state();
+      const saved=s.choiceFocus&&choiceControl(s.choiceFocus.action,s.choiceFocus.id);
+      if(!host.querySelector('dialog[open]')&&(document.activeElement===document.body||document.activeElement===saved)){
+        focusVisibleChoice(saved||(host.querySelector('[data-section-action=form-category-select][aria-pressed=true],'+
+          '[data-section-action=form-account-select][aria-pressed=true],[data-section-action=receipt-account-select][aria-pressed=true]')));
+      }
       const chart=host.querySelector('.fr-trend-chart');
       if(chart)chart.scrollLeft=chart.scrollWidth-chart.clientWidth-(state().trendOffset||0)*chart.clientWidth;
     },

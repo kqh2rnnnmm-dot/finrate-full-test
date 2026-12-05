@@ -33,7 +33,7 @@ async function selectField(key,label){
 }
 async function amount(value,next='next'){
   for(const digit of value)await page.keyboard.press(digit);
-  await action(next).click();
+  await (next==='next'?action('quick-more').or(action('next')):action(next)).click();
 }
 async function beginExpense(value){
   await page.locator('[data-entry=expense]').click();
@@ -41,6 +41,7 @@ async function beginExpense(value){
   await amount(value);
 }
 async function category(name){
+  await page.getByRole('searchbox').fill(name);
   await page.locator('[data-category]').filter({hasText:name}).first().click();
   await action('category-next').click();
 }
@@ -48,9 +49,8 @@ async function addCategory(label,kind){
   await button('Создать категорию или подкатегорию').click();
   await button(kind==='child'?'Создать подкатегорию':'Создать категорию').click();
   if(kind==='child'){
-    assert.equal(await action('parent-next').isEnabled(),false);
     await page.locator('[data-parent]').filter({hasText:'Учёба'}).click();
-    await action('parent-next').click();
+    assert.equal(await page.locator('[data-name]').evaluate(el=>document.activeElement===el),true);
   }
   await page.locator('[data-name]').fill(label);
   await action('save-category').click();
@@ -90,9 +90,11 @@ try{
   await addCategory('Учёба','parent');
   await addCategory('Книги','child');
   await action('category-next').click();
+  await button('Понятно').click();
+  await button('Изменить дату').click();
   await page.locator('[data-date="2026-11-23"]').click();
   await back();
-  await action('category-next').click();
+  await button('Изменить дату').click();
   assert.equal(await page.locator('.fr-day[aria-pressed=true]').getAttribute('data-date'),'2026-11-25');
   await page.locator('[data-date="2026-11-24"]').click();
   await action('date-next').click();
@@ -117,6 +119,8 @@ try{
   await filterChoice('Учёба').click();
   await filterChoice('Продукты').click();
   assert.equal(await page.locator('[data-filter-id][aria-pressed=true]').count(),2);
+  assert.equal(await page.locator('[data-filter-id] .fr-selection-mark').count(),0);
+  assert.equal(await filterChoice('Продукты').evaluate(el=>el===document.activeElement),true);
   await action('filter-category-save').click();
   assert.match(await action('filter-category').textContent(),/2/);
   await action('filter-category').click();
@@ -175,18 +179,14 @@ try{
   await button('Позже').click();
   await back();await back();
   await page.locator('[data-entry=income]').click();
-  await section('income-pick','ordinary').click();
-  await section('income-pick-next').click();
+  await button('Другой доход').click();
   await amount('1000');
   await category('Дополнительный доход');
-  await action('date-next').click();
   await action('save').click();
   await page.locator('[data-entry=income]').click();
-  await section('income-pick').filter({hasText:'Зарплата'}).click();
-  await section('income-pick-next').click();
-  await submit();
-  assert.equal(await section('receipt-account-next').count(),0);
-  await section('income-review-save').click();
+  await section('income-direct-pick').filter({hasText:'Зарплата'}).click();
+  assert.equal(await section('income-direct-account').count(),0);
+  await section('income-direct-save').click();
 
   await menu('Учёт','Счета и кошельки');
   await newAccount('Карта','5000');
@@ -204,7 +204,8 @@ try{
   await back();await back();
   await beginExpense('1000');
   await category('Продукты');
-  await action('date-next').click();
+  await action('save').click();
+  await title('Счёт');
   assert.match(await page.locator('[data-account][aria-pressed=true]').textContent(),/Кошелёк/);
   assert.equal(await action('account-next').isDisabled(),true);
   await action('fund-expense').click();
@@ -255,7 +256,6 @@ try{
   await checkSheet('category-more');
   await section('category-parent').click();
   await section('category-parent-pick').filter({hasText:'Связь'}).click();
-  await section('category-parent-next').click();
   await fill('name','Домашний интернет');
   await submit();
   await page.getByText('Домашний интернет',{exact:true}).waitFor();

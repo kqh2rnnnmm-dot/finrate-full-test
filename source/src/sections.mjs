@@ -1,5 +1,5 @@
 import {formatEntryMoney} from './amount-pad.mjs';
-import {accountCardContents, amountText, dateText, drawer, esc, heading, icon, monthHeader, monthText, primary, categoryLabel, operationRows, budgetBar, selectionMark, accountMark, accountFieldContents} from './screens.mjs';
+import {accountCardContents, amountText, dateText, drawer, esc, heading, icon, monthHeader, monthText, primary, categoryLabel, categoryTileButton, operationRows, budgetBar, selectionMark, accountMark, accountFieldContents} from './screens.mjs';
 
 export const link = (label, action, id='', detail='') =>
   `<button type="button" class="np-link" data-section-action="${action}" data-id="${esc(id)}"><span><span class="fr-section-name"><span class="fr-press-label">${esc(label)}</span></span>${detail}</span></button>`;
@@ -102,7 +102,8 @@ export function datedCard({amount,label,name,date,account,accountName,status,ton
 
 export function summary(month, budget, {familiar,distributed,hasSavings,includeSavings,categoriesOpen}) {
   const categories=budget.categories.filter(c=>!c.savings&&(c.spent>0||distributed&&c.bps>0)).sort((a,b)=>b.spent-a.spent);
-  const categoryRows=categories.map(c=>`<div class="fr-summary-category">${link(c.name,'summary-category',c.id,moneyLabel(c.spent))}
+  const categoryRows=categories.map(c=>`<div class="fr-summary-category"><div class="fr-category-tile-head">${categoryTileButton(
+      c,`data-section-action="summary-category" data-id="${esc(c.id)}"`,{detail:moneyLabel(c.spent)})}</div>
       ${distributed&&(c.bps>0||c.spent>0)?budgetBar(c.plan,c.spent,c.funded)+small('План '+amountText(c.plan)):''}</div>`).join('');
   return heading('Подробности месяца')+body(
     `<p class="fr-plan-period fr-month-detail-period">${esc(monthText(new Date(month+'-15T12:00:00')))}</p>

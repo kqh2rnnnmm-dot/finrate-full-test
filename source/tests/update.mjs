@@ -8,7 +8,7 @@ import {chromium} from 'playwright';
 import binary from '@sparticuz/chromium';
 import {scope,serveFixture,fixture} from './fixture-server.mjs';
 
-const oldReleases={legacy:'0097d580584a6456f9ec9453d613bb17a420bbd2',published:'8fd14ef2dd5951069b03022751cf076738da8819',previous:'0a0fd28c7db8f2e50361b34ff4776f5a2d210cc6',test14:'0487f7493bfa057d0923c0b457d551f0019f84cf',test16:'dd315103da45e441441d4a8a041962a862c84fff'};
+const oldReleases={legacy:'0097d580584a6456f9ec9453d613bb17a420bbd2',published:'8fd14ef2dd5951069b03022751cf076738da8819',previous:'0a0fd28c7db8f2e50361b34ff4776f5a2d210cc6',test14:'0487f7493bfa057d0923c0b457d551f0019f84cf',test16:'dd315103da45e441441d4a8a041962a862c84fff',test19:'4fa47a49c806fea774ab2673a0344004fb7f40a3'};
 const work=await mkdtemp(join(tmpdir(),'finrate-update-'));
 const results=process.env.FINRATE_UPDATE_SCREENSHOTS || 'verification/visual-patch';
 const readBuild=async path=>JSON.parse((await readFile(join(path,'sw.js'),'utf8')).match(/const build = (.*);/)[1]);
@@ -72,18 +72,20 @@ async function report(page,action){
 }
 async function record(page,n,category,account,{legacy=false}={}){
   await page.locator('[data-entry=income]').click();
-  if(!legacy&&await button(page,'Другой доход').isVisible()){
-    await button(page,'Другой доход').click();
-    await button(page,'Далее').click();
-  }
+  if(!legacy&&await button(page,'Другой доход').isVisible())await button(page,'Другой доход').click();
   for(const digit of String(n))await button(page,digit).click();
-  await button(page,'Далее').click();
-  await button(page,category).click();
-  if(!legacy)await page.locator('[data-action=category-next]').click();
-  await button(page,'Сегодня').click();
-  if(!legacy)await page.locator('[data-action=date-next]').click();
-  await page.locator('[data-account]').filter({hasText:account}).click();
-  if(!legacy)await page.locator('[data-action=account-next]').click();
+  if(legacy){
+    await button(page,'Далее').click();
+    await button(page,category).click();
+    await button(page,'Сегодня').click();
+    await page.locator('[data-account]').filter({hasText:account}).click();
+  }else{
+    await page.locator('[data-action=quick-category]').filter({hasText:category}).click();
+    if(await button(page,'Понятно').isVisible())await button(page,'Понятно').click();
+    await button(page,'Выбрать счёт операции').click();
+    await page.locator('[data-account]').filter({hasText:account}).click();
+    await page.locator('[data-action=account-next]').click();
+  }
   await button(page,'Сохранить').click();
 }
 try{
@@ -274,32 +276,34 @@ try{
   await upgradeCredit.close();
   console.log('PASS test.14 upgrade: balances, credit limits, debt and own funds are preserved');
 
-  served='test16';
-  const liveContext=await browser.newContext(options);
-  const live=await liveContext.newPage();
-  await live.clock.setFixedTime(new Date('2026-11-25T12:00:00Z'));
-  await fixture(live,url,'visual');
-  await live.goto(url);
-  await ready(live);
-  assert.equal(await root(live).getAttribute('data-release'),'0.2.0-test.16');
-  const liveBefore=await fixture(live,url);
-  await live.goto(url);
-  served='A';
-  await update(live);
-  await live.getByText('Доступна версия '+A.release+' · '+A.id.slice(0,8),{exact:true}).waitFor();
-  await button(live,'Обновить').click();
-  await live.getByText('Обновлено до '+A.release+' · '+A.id.slice(0,8),{exact:true}).waitFor();
-  await coherent(live,A);
-  assert.deepEqual(await fixture(live,url),liveBefore);
-  await live.goto(url);
-  await ready(live);
-  await liveContext.setOffline(true);
-  await live.reload();
-  await coherent(live,A);
-  await button(live,'План').click();
-  await live.getByRole('heading',{name:'План',exact:true}).waitFor();
-  await liveContext.close();
-  console.log('PASS test.16 upgrade: application data unchanged and new interface opens offline');
+  for(const previousVersion of [16,19]){
+    served='test'+previousVersion;
+    const liveContext=await browser.newContext(options);
+    const live=await liveContext.newPage();
+    await live.clock.setFixedTime(new Date('2026-11-25T12:00:00Z'));
+    await fixture(live,url,'visual');
+    await live.goto(url);
+    await ready(live);
+    assert.equal(await root(live).getAttribute('data-release'),'0.2.0-test.'+previousVersion);
+    const liveBefore=await fixture(live,url);
+    await live.goto(url);
+    served='A';
+    await update(live);
+    await live.getByText('Доступна версия '+A.release+' · '+A.id.slice(0,8),{exact:true}).waitFor();
+    await button(live,'Обновить').click();
+    await live.getByText('Обновлено до '+A.release+' · '+A.id.slice(0,8),{exact:true}).waitFor();
+    await coherent(live,A);
+    assert.deepEqual(await fixture(live,url),liveBefore);
+    await live.goto(url);
+    await ready(live);
+    await liveContext.setOffline(true);
+    await live.reload();
+    await coherent(live,A);
+    await button(live,'План').click();
+    await live.getByRole('heading',{name:'План',exact:true}).waitFor();
+    await liveContext.close();
+    console.log('PASS test.'+previousVersion+' upgrade: application data unchanged and new interface opens offline');
+  }
 
   for(const ownData of [false,true]){
     served='legacy';
