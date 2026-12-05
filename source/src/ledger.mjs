@@ -9,6 +9,7 @@ import {cancelOperation, saveOperation} from './engine/operations.mjs';
 import {demoMode,populateDemo} from './demo.mjs';
 
 export const dataUsedKey = 'finrate-fu-data-used'+(demoMode?'-demo':'');
+export const reviewHelpKey = 'finrate-operation-review-help-v1'+(demoMode?'-demo':'');
 const store = createStore(demoMode?'finrate-full-demo-v1':'finrate-full-test-restart-v1');
 const engine = new FinRate(store);
 
@@ -26,6 +27,7 @@ export async function resetAll(expected) {
     await store.reset(engine.record,{replacement});
     try {
       localStorage.removeItem(dataUsedKey);
+      localStorage.removeItem(reviewHelpKey);
       if(!demoMode)localStorage.removeItem('finrate-first-use-intros');
     } catch {}
     location.reload();

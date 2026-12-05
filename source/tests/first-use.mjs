@@ -31,19 +31,15 @@ try {
     }
     async function enterAmount(value){
       for(const digit of value)await page.keyboard.press(digit);
-      await action('next').click();
     }
     async function pickCategory(name){
-      const category=page.locator('[data-category]').filter({hasText:name}).first();
-      await category.click();
-      await title('Категория');
+      const shortcut=page.locator('[data-action=quick-category]').filter({hasText:name});
+      if(await shortcut.count())return shortcut.click();
+      await action('quick-more').click();
+      await page.getByRole('searchbox').fill(name);
+      await page.locator('[data-category]').filter({hasText:name}).first().click();
       assert.equal(await page.locator('[data-category][aria-pressed=true]').count(),1);
       await action('category-next').click();
-    }
-    async function setDate(){
-      await button('Сегодня').click();
-      await page.locator('.fr-calendar').waitFor();
-      await action('date-next').click();
     }
     async function openMonth(){
       await button('Сводка').click();
@@ -118,14 +114,15 @@ try {
     await title('Расход');
     await enterAmount('32500');
     await pickCategory('Продукты');
-    await setDate();
-    assert.equal(await page.locator('[data-edit=account]').count(),0);
+    await button('Понятно').click();
+    assert.equal(await page.locator('[data-edit=account]').textContent(),'Без счёта');
     await button('Добавить заметку').click();
     assert.equal(await page.getByLabel('Текст заметки').evaluate(el=>getComputedStyle(el).outlineStyle),'none');
     await page.getByLabel('Текст заметки').fill('Первая запись\nПроверка перехода');
     await button('Готово').click();
-    assert.equal(await button('Помощь по разделу').count(),0);
+    assert.equal(await button('Помощь по разделу').count(),1);
     await button('Заметка').click();
+    assert.equal(await page.getByLabel('Текст заметки').evaluate(el=>el===document.activeElement),false);
     assert.equal(await page.getByLabel('Текст заметки').inputValue(),'Первая запись\nПроверка перехода');
     await button('Готово').click();
     await action('save').click();
@@ -154,7 +151,6 @@ try {
     await title('Доход');
     await enterAmount('50000');
     await pickCategory('Зарплата');
-    await setDate();
     await action('save').click();
     await summary('17 500',{income:'50 000',expense:'32 500'});
 
@@ -189,9 +185,11 @@ try {
       await title('Расход');
       await enterAmount(amount);
       await pickCategory('Продукты');
-      await setDate();
-      if(unlinked)await page.locator('[data-account=""]').click();
-      await action('account-next').click();
+      if(unlinked){
+        await button('Выбрать счёт операции').click();
+        await page.locator('[data-account=""]').click();
+        await action('account-next').click();
+      }
       await action('save').click();
     }
     await spend('500');
@@ -258,25 +256,22 @@ try {
     await page.getByText('Выберите ожидаемое поступление или запишите другой доход.',{exact:true}).waitFor();
     await page.getByRole('button',{name:'Подробнее'}).click();
     await button('Закрыть справку').click();
-    await section('income-pick').filter({hasText:'Зарплата'}).click();
-    await title('Записать доход');
-    await section('income-pick-next').click();
+    assert.equal(await page.locator('.fr-month').count(),0);
+    await section('income-direct-pick').filter({hasText:'Зарплата'}).click();
+    await section('income-direct-edit','amount').click();
     await fill('amount','20000');
     await page.locator('button[type=submit]').click();
-    await section('receipt-account-next').click();
-    await section('income-receipt-part').click();
-    await title('Доход получен полностью?');
-    await section('income-completion-next').click();
-    await section('income-review-save').click();
+    assert.equal(await section('income-direct-save').isDisabled(),true);
+    await section('income-direct-final','partial').click();
+    await section('income-direct-save').click();
     await summary('36 800',{income:'70 000',expense:'33 200',accounts:'29 500',plan:'50 000',remaining:'30 000',bars:true});
 
     await page.locator('[data-entry=income]').click();
-    await section('income-pick').filter({hasText:'Зарплата'}).click();
-    await section('income-pick-next').click();
-    await page.locator('button[type=submit]').click();
+    await section('income-direct-pick').filter({hasText:'Зарплата'}).click();
+    await section('income-direct-account').click();
     await section('receipt-account-select').filter({hasText:'Без счёта'}).click();
     await section('receipt-account-next').click();
-    await section('income-review-save').click();
+    await section('income-direct-save').click();
     await summary('66 800',{income:'100 000',expense:'33 200',accounts:'29 500',plan:'50 000',remaining:'0',bars:true});
     await page.locator('[data-entry=income]').click();
     await page.locator('[data-screen=amount]').waitFor();

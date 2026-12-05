@@ -43,6 +43,21 @@ export function anchorPopover(panel,trigger){
   panel.style.top=top+'px';
   panel.style.transformOrigin=Math.max(0,Math.min(width,at.x+at.width/2-left))+'px '+Math.max(0,Math.min(panel.offsetHeight,at.bottom-top))+'px';
 }
+export function focusVisibleChoice(control){
+  if(!control||control.disabled||!control.getClientRects().length)return;
+  control.focus({preventScroll:true});
+  for(let scroller=control.parentElement;scroller&&scroller!==document.body;scroller=scroller.parentElement){
+    const style=getComputedStyle(scroller);
+    if(!/auto|scroll/.test(style.overflowY)||scroller.scrollHeight<=scroller.clientHeight)continue;
+    const frame=scroller.getBoundingClientRect(),item=control.getBoundingClientRect();
+    const top=frame.top+(parseFloat(style.scrollPaddingTop)||0);
+    const bottom=frame.bottom-(parseFloat(style.scrollPaddingBottom)||0);
+    if(item.top<top)scroller.scrollTop+=item.top-top;
+    else if(item.bottom>bottom)scroller.scrollTop+=item.bottom-bottom;
+    break;
+  }
+}
+
 export function bindSelectPopovers(host){
   host.addEventListener('invalid',event=>{
     event.target.closest('.fr-select-field')?.querySelector('[data-select-trigger]')?.focus();
@@ -108,6 +123,7 @@ export function bindSelectPopovers(host){
           rival.querySelector('.fr-selection-mark').outerHTML=selectionMark(chosen);
         }
         confirm.disabled=false;
+        focusVisibleChoice(button);
       };
       panel.append(button);
     }
@@ -122,8 +138,8 @@ export function bindSelectPopovers(host){
     panel.oncancel=event=>{event.preventDefault();close();};
     field.append(panel);trigger.setAttribute('aria-expanded','true');
     panel.showModal();
-    panel.focus({preventScroll:true});
     anchorPopover(panel,trigger);
+    focusVisibleChoice(panel.querySelector('[aria-pressed=true]')||panel);
     animatePopover(panel);
   });
 }

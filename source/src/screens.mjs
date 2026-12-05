@@ -69,9 +69,59 @@ export function menu(open,demo) {
   return heading('Меню')+`<nav id="fr-menu-panel" class="fr-menu-list" aria-label="Разделы FinRate">${sections}</nav>`;
 }
 
-export function keypad(kind,buffer,valid,title=labels[kind],next='next') {
-  return heading(title,kind)+`<div class="fr-amount-display"><output class="fr-money ${buffer?'':'fr-empty'}" aria-label="Сумма" aria-live="polite">${esc(enteredMoney(buffer))}</output></div><div class="fr-keypad" role="group" aria-label="Ввод суммы">${['1','2','3','4','5','6','7','8','9',',','0','backspace'].map(key=>`<button type="button" class="fr-key" data-key="${key}" aria-label="${key==='backspace'?'Удалить цифру':key===','?'Запятая':key}">${key==='backspace'?'⌫':key}</button>`).join('')}</div>`+primary('Далее',next,valid?'':'disabled');
+export function keypad(kind,buffer,valid,title=labels[kind],next='next',footer=primary('Далее',next,valid?'':'disabled')) {
+  return heading(title,kind)+`<div class="fr-amount-display"><output class="fr-money ${buffer?'':'fr-empty'}" aria-label="Сумма" aria-live="polite">${esc(enteredMoney(buffer))}</output></div><div class="fr-keypad" role="group" aria-label="Ввод суммы">${['1','2','3','4','5','6','7','8','9',',','0','backspace'].map(key=>`<button type="button" class="fr-key" data-key="${key}" aria-label="${key==='backspace'?'Удалить цифру':key===','?'Запятая':key}">${key==='backspace'?'⌫':key}</button>`).join('')}</div>`+footer;
 }
+export const quickCategoryLimit=4;
+
+export function quickExpenseFooter(categories,enabled,selected) {
+  const disabled=enabled?'':'disabled';
+  return `<div class="fr-quick-expense" role="group" aria-label="Частые категории">
+    ${categories.map(category=>`<button type="button" data-action="quick-category" data-id="${esc(category.id)}" aria-pressed="${category.id===selected}" title="${esc(category.name)}" ${disabled}><span>${esc(category.name)}</span></button>`).join('')}
+    <button type="button" data-action="quick-more" ${disabled}><span>Другие категории</span></button>
+  </div>`;
+}
+
+export function rankedCategories(doc,kind) {
+  const uses=new Map();
+  for(const entry of doc.operations){
+    if(entry.kind!==kind||entry.cancelled||entry.pending)continue;
+    for(const id of new Set(entry.allocations.map(item=>item.categoryId))){
+      uses.set(id,(uses.get(id)||0)+1);
+    }
+  }
+  return doc.categories.filter(category=>category.type===kind&&!category.archived&&!category.mergedInto)
+    .sort((first,second)=>(uses.get(second.id)||0)-(uses.get(first.id)||0));
+}
+
+export function categoryTileButton(category,attributes,{child=false,selected,detail=''}={}) {
+  return `<button type="button" class="${child?'fr-menu-item':'fr-operation-picker-choice'} fr-tile-choice" ${attributes}
+    ${selected===undefined?'':`aria-pressed="${selected}"`}><span class="fr-press-label">${esc(category.name)}</span>${detail}</button>`;
+}
+
+export function categoryTiles(items,{query='',expanded=new Set(),selected=()=>false,hidden=new Set(),row}) {
+  const search=query.trim().toLocaleLowerCase('ru');
+  const ids=new Set(items.map(category=>category.id));
+  const matches=category=>category.name.toLocaleLowerCase('ru').includes(search);
+  return items.filter(category=>!ids.has(category.parentId)).map(parent=>{
+    const children=items.filter(child=>child.parentId===parent.id&&!hidden.has(child.id)&&(matches(parent)||matches(child)));
+    if(!children.length&&(hidden.has(parent.id)||!matches(parent)))return '';
+    const open=children.some(selected)||expanded.has(parent.id)||Boolean(search);
+    return `<section class="fr-category-tile">
+      <div class="fr-category-tile-head">${row(parent,false)}
+      ${children.length?`<button type="button" class="fr-category-tile-fold" data-quick-fold="${esc(parent.id)}"
+        aria-expanded="${open}" aria-label="Подкатегории: ${esc(parent.name)}">${icon('down')}</button>`:''}</div>
+      ${children.length?`<div class="fr-category-tile-children fr-menu-children" ${open?'':'hidden'}>${children.map(child=>row(child,true)).join('')}</div>`:''}
+    </section>`;
+  }).join('');
+}
+
+export function parentCategoryTiles(parents,attributes,showType=false) {
+  return parents.map(category=>`<button type="button" class="fr-category-tile-parent" ${attributes(esc(category.id))}>
+    <span>${esc(category.name)}${showType?`<small>${category.type==='income'?'Доходы':'Расходы'}</small>`:''}</span>${icon('forward')}
+  </button>`).join('')||'<p class="fr-no-operations">Сначала создайте категорию.</p>';
+}
+
 export function enteredMoney(buffer){
   if(!buffer)return 'Сумма';
   return formatEntryMoney(buffer)+' ₽';
@@ -83,22 +133,6 @@ export function budgetBar(plan,spent,funded=0) {
     aria-label="План ${amountText(plan)}, расход ${amountText(spent)}"><span class="fr-meter-funding" style="width:${Math.min(plan,funded)/scale*100}%"></span>
     <span class="fr-meter-spent" style="width:${Math.min(plan,spent)/scale*100}%"></span></div>`;
 }
-export function categoryChoice(category,selected,attributes,detail='',multiple=false) {
-  return `<button type="button" class="fr-operation-picker-choice${category.parentId?' fr-operation-picker-child':''}" ${attributes}
-    aria-pressed="${selected}"><span><span class="fr-press-label">${esc(category.name)}</span>${detail}</span>${selectionMark(selected,multiple)}</button>`;
-}
-
-export function groupedCategoryRows(items,query,option) {
-  const q=query.toLocaleLowerCase('ru').trim();
-  const matches=category=>category.name.toLocaleLowerCase('ru').includes(q);
-  return items.filter(category=>!category.parentId).map(parent=>{
-    const parentMatch=matches(parent);
-    const children=items.filter(child=>child.parentId===parent.id&&(parentMatch||matches(child)));
-    if(!parentMatch&&!children.length)return '';
-    return `<section class="fr-payment-actions-group">${option(parent)}${children.map(option).join('')}</section>`;
-  }).join('');
-}
-
 const categoryControls = {
   operation:{action:'data-action',choice:'data-category',search:'data-search-category',menu:'category-create-menu',
     next:'category-next',newMain:'new-category',newChild:'new-subcategory'},
@@ -106,18 +140,24 @@ const categoryControls = {
     menu:'form-category-menu',next:'form-category-next',newMain:'form-category-new',newChild:'form-subcategory-parent'}
 };
 
-export function categoryRows(doc,kind,chosen,query,locked='',scope='operation') {
+export function categoryRows(doc,kind,chosen,query,locked='',scope='operation',ranked='',expanded) {
   const {action,choice,menu}=categoryControls[scope];
-  const items=doc.categories.filter(c=>c.type===kind&&!c.archived&&!c.mergedInto&&(!locked||c.id===locked||c.parentId===locked));
-  const rows=groupedCategoryRows(items,query,c=>categoryChoice(c,chosen===c.id,`${choice}="${esc(c.id)}"`));
-  return rows||(query.trim()?`<button type="button" class="fr-operation-picker-choice" ${action}="${menu}">${icon('plus')}<span>Создать «${esc(query.trim())}»</span></button>`:'<p class="fr-no-operations">Категорий пока нет.</p>');
+  const candidates=ranked?rankedCategories(doc,kind):doc.categories.filter(c=>c.type===kind&&!c.archived&&!c.mergedInto);
+  const items=candidates.filter(c=>!locked||c.id===locked||c.parentId===locked);
+  const hidden=ranked==='remaining'&&!query.trim()?new Set(items.slice(0,quickCategoryLimit)
+    .filter(category=>category.id!==chosen).map(category=>category.id)):new Set();
+  const selected=category=>category.id===chosen;
+  const rows=categoryTiles(items,{query,hidden,expanded,selected,row:(category,child)=>
+    categoryTileButton(category,`${choice}="${esc(category.id)}"`,{child,selected:selected(category)})});
+  return rows||(query.trim()? `<button type="button" class="fr-operation-picker-choice" ${action}="${menu}">${icon('plus')}<span>Создать «${esc(query.trim())}»</span></button>`
+    :'<p class="fr-no-operations">Категорий пока нет.</p>');
 }
 
-export function categoryPicker(doc,draft,query,showCreate,locked='',scope='operation') {
+export function categoryPicker(doc,draft,query,showCreate,locked='',scope='operation',ranked='',expanded) {
   const {action,search,menu,next,newMain,newChild}=categoryControls[scope];
   const plus=`<button type="button" class="fr-category-new" ${action}="${menu}" aria-label="Создать категорию или подкатегорию" aria-expanded="${showCreate}">${icon('plus')}</button>`;
   return heading('Категория','',plus)+`<div class="fr-payment-actions-search"><input type="search" ${search} placeholder="Поиск" aria-label="Поиск категории или подкатегории" autocomplete="off" value="${esc(query)}"></div>
-    <div class="fr-payment-actions-list" data-category-results ${scope==='form'?'data-section-scroll':''}>${categoryRows(doc,draft.kind,draft.categoryId,query,locked,scope)}</div>
+    <div class="fr-payment-actions-list" data-category-results ${scope==='form'?'data-section-scroll':''}>${categoryRows(doc,draft.kind,draft.categoryId,query,locked,scope,ranked,expanded)}</div>
     <button type="button" class="fr-primary" ${action}="${next}" ${draft.categoryId&&!showCreate?'':'disabled'}>Далее</button>`+
     (showCreate?`<button type="button" class="fr-operation-create-dismiss" ${action}="${menu}" tabindex="-1" aria-label="Закрыть"></button>
       <div class="fr-operation-create-menu">${locked?'':`<button type="button" ${action}="${newMain}"><span class="fr-press-label">Создать категорию</span></button>`}
@@ -126,8 +166,7 @@ export function categoryPicker(doc,draft,query,showCreate,locked='',scope='opera
 
 export function createCategoryScreen(form,parents) {
   if(form.sub&&!form.parentId){
-    return heading('В какую категорию?')+`<div class="fr-payment-actions-list">${parents.map(c=>
-      categoryChoice(c,c.id===form.parentChoice,`data-parent="${esc(c.id)}"`)).join('')}</div>`+primary('Далее','parent-next',form.parentChoice?'':'disabled');
+    return heading('В какую категорию?')+`<div class="fr-payment-actions-list">${parentCategoryTiles(parents,id=>`data-parent="${id}"`)}</div>`;
   }
   return heading(form.sub?'Новая подкатегория':'Новая категория')+`<div class="fr-create-body fr-body"><input class="fr-input" data-name value="${esc(form.name)}" placeholder="Название" aria-label="Название" autocomplete="off" maxlength="100"><p class="fr-create-error" role="alert">${esc(form.error)}</p></div>`+primary('Добавить','save-category',form.name.trim()?'':'disabled');
 }
@@ -204,19 +243,30 @@ function reviewRow(field,label,value,mark,extra='',disabled=false){
   return `<button type="button" class="fr-review-row fr-editable-row ${extra}" data-edit="${field}" aria-label="${label}" ${disabled?'disabled':''}><span class="fr-row-text"><span class="fr-press-label">${value}</span></span>${icon(mark)}</button>`;
 }
 
-export function review(doc,draft,previous,dirty,error,busy,archived=false,refundable=false) {
+export function review(doc,draft,previous,dirty,error,busy,archived=false,refundable=false,quickReview=null) {
   const {name,parent}=categoryLabel(doc,draft.categoryId),account=doc.accounts.find(a=>a.id===draft.accountId);
   const readonly=archived||previous?.cancelled;
-  const statementDue=account?.credit?.grace.mode==='statement'&&draft.creditDueDate;
-  return heading(labels[draft.kind],draft.kind)+`<div class="fr-review-body"><div class="fr-review-card">
+  const statement=account?.credit?.grace.mode==='statement';
+  const statementDue=statement&&draft.creditDueDate;
+  const hasAccounts=doc.accounts.some(a=>!a.archived);
+  return heading(labels[draft.kind],draft.kind)+`<div class="fr-review-body">
+<div class="fr-review-card">
 ${reviewRow('amount','Изменить сумму',enteredMoney(draft.amount),'pencil','fr-review-money',readonly)}
 ${reviewRow('category','Выбрать категорию',esc(name)+(parent?`<span class="fr-payment-actions-parent">${esc(parent)}</span>`:''),'pencil','',readonly)}
-${reviewRow('date','Изменить дату',esc(dateText(draft.date)),'calendar','',readonly)}
-${(doc.accounts.some(a=>!a.archived)||account)?reviewRow('account','Выбрать счёт операции',account?accountFieldContents(account.name,accountType(account)):'Без счёта','account','fr-account',readonly):''}
-${statementDue?reviewRow('credit-date','Изменить срок погашения по выписке',`До ${esc(dateText(statementDue))} по выписке`,'calendar','',readonly):''}
+${reviewRow('date','Изменить дату',esc(draft.date===quickReview?.today?'Сегодня':dateText(draft.date)),'calendar','',readonly)}
+${(hasAccounts||account||quickReview)?reviewRow('account','Выбрать счёт операции',account?accountFieldContents(account.name,accountType(account)):'Без счёта','account','fr-account',readonly||!hasAccounts&&!account):''}
+${statementDue||statement&&quickReview?reviewRow('credit-date','Изменить срок погашения по выписке',statementDue?`До ${esc(dateText(statementDue))} по выписке`:'Указать срок по выписке','calendar','',readonly):''}
 <button type="button" class="fr-review-row fr-editable-row fr-note-link" data-edit="note"><span class="fr-press-label">${draft.note?'Заметка':'Добавить заметку'}</span>${draft.note?'<span class="fr-note-present" aria-hidden="true"></span>':''}</button>
 </div>${previous?`<div class="fr-operation-actions">${refundable&&!readonly?'<button type="button" class="fr-history-link" data-action="refund">Записать возврат</button>':''}<button type="button" class="fr-history-link" data-action="history">История изменений</button>${previous.cancelled?'<p class="fr-no-operations">Операция отменена</p>':archived?'<p class="fr-no-operations">Счёт в архиве</p>':'<button type="button" class="fr-cancel-link" data-action="cancel">Отменить операцию</button>'}</div>`:''}<p class="fr-create-error" role="alert">${esc(error)}</p></div>`+
-  (previous?.cancelled||archived?'':primary('Сохранить','save',busy||previous&&!dirty?'disabled':''));
+  (previous?.cancelled||archived?'':primary('Сохранить','save',busy||previous&&!dirty?'disabled':''))+
+  (quickReview?.help?`<dialog class="fu-help-dialog fu-help-compact fr-review-first-help" aria-labelledby="fr-review-first-title">
+    <div class="fu-help-head"><h2 id="fr-review-first-title" tabindex="-1" autofocus>Проверьте ${draft.kind==='income'?'доход':'расход'}</h2></div>
+    <div class="fu-help-body"><p>На этой карточке можно изменить сумму, категорию, дату и счёт. FinRate подставляет сегодняшнюю дату и основной счёт, если он уже есть.</p>
+    <div class="fu-sheet-inner">
+      <button type="button" class="fr-section-secondary" data-dialog-primary data-action="review-help-ok">Понятно</button>
+      <button type="button" class="fr-section-secondary" data-action="review-help-more">Подробнее</button>
+    </div></div>
+  </dialog>`:'');
 }
 
 export const noteScreen=(text,readonly)=>heading('Заметка')+`<button class="fr-note-done" type="button" data-action="accept-note" ${text.length>500?'disabled':''}><span class="fr-press-label">Готово</span></button><textarea class="fr-note-textarea" aria-label="Текст заметки" ${readonly?'readonly':''}>${esc(text)}</textarea><div class="fr-note-count ${text.length>500?'fr-over-limit':''}">${text.length} / 500</div>`;
