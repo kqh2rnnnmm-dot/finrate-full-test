@@ -35,7 +35,7 @@ try{
     const row=id=>page.locator('[data-operation="'+id+'"]');
     const month=()=>page.locator('.fr-month-title').innerText();
     const back=()=>button('Назад').click();
-    const history=page.locator('.fr-summary-category-body');
+    const history=page.locator('.np-body:has(.fr-category-records)');
     const details=page.locator('.fr-summary-details');
     await button('Сводка').click();
     await section('trend-summary').click();
@@ -53,8 +53,8 @@ try{
     const scrolled=await history.evaluate(el=>el.scrollTop);
     assert.ok(scrolled>0);
     await row('child-food-1').click();
-    await button('История изменений').click();
-    await back();
+    await page.locator('.fr-record-history summary').click();
+    await page.getByText('Операция записана',{exact:true}).waitFor();
     await back();
     assert.equal(await history.evaluate(el=>el.scrollTop),scrolled);
     assert.equal(await month(),sourceMonth);
@@ -67,7 +67,10 @@ try{
     assert.equal(await history.evaluate(el=>el.scrollTop),scrolled);
     assert.equal(await page.locator('[data-share-slider]').count(),0);
     await section('summary-category-more').click();
-    await section('summary-category-edit').click();
+    assert.equal(await page.locator('dialog[open]').getAttribute('data-edge'),'top');
+    await section('summary-category-edit').last().click();
+    const hint=button('Понятно');
+    if(await hint.isVisible())await hint.click();
     await page.getByRole('textbox',{name:'Процент Продукты'}).fill('3');
     await back();
     await button('Вернуться к редактированию').click();

@@ -28,6 +28,7 @@ export async function resetAll(expected) {
     try {
       localStorage.removeItem(dataUsedKey);
       localStorage.removeItem(reviewHelpKey);
+      localStorage.removeItem('finrate-guidance-v1'+(demoMode?'-demo':''));
       if(!demoMode)localStorage.removeItem('finrate-first-use-intros');
     } catch {}
     location.reload();

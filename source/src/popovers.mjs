@@ -1,4 +1,4 @@
-import {accountFieldContents,selectionMark} from './screens.mjs';
+import {accountFieldContents} from './screens.mjs';
 
 const activeAnimations=new WeakMap();
 const reducedMotion=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -6,7 +6,7 @@ export function animatePopover(panel,closing=false,{stationary=false,edge}={}){
   if(!panel||reducedMotion())return Promise.resolve();
   const style=getComputedStyle(panel);
   const current={opacity:style.opacity,transform:style.transform};
-  activeAnimations.get(panel)?.cancel();
+  cancelPopoverAnimation(panel);
   const compact=edge?{opacity:1,transform:edge==='top'?'translateY(-100%)':'translateY(100%)'}:
     {opacity:0,transform:'translateY(5px) scale(.985)'};
   const full={opacity:1,transform:edge?'translateY(0)':'translateY(0) scale(1)'};
@@ -26,10 +26,29 @@ export function closeAnimatedDialog(dialog){
     delete dialog.dataset.closing;
   });
 }
-export function pressFeedback(trigger){
-  if(trigger&&!reducedMotion())trigger.animate([
-    {transform:'scale(1)'},{transform:'scale(.975)'},{transform:'scale(1)'}
-  ],{duration:165});
+export function cancelPopoverAnimation(panel){
+  activeAnimations.get(panel)?.cancel();
+  activeAnimations.delete(panel);
+}
+export function showCategoryActions(host,open){
+  const overlay=host.querySelector('.fr-category-create-overlay');
+  if(!overlay)return;
+  const trigger=host.querySelector('.fr-category-new');
+  const panel=overlay.querySelector('.fr-operation-create-menu');
+  trigger.setAttribute('aria-expanded',String(open));
+  if(open){
+    const screen=overlay.closest('.fr-screen').getBoundingClientRect();
+    const anchor=trigger.getBoundingClientRect();
+    panel.style.top=(anchor.bottom-screen.top+6)+'px';
+    panel.style.right=(screen.right-anchor.right)+'px';
+    overlay.hidden=false;
+    panel.querySelector('button')?.focus({preventScroll:true});
+    return animatePopover(panel);
+  }
+  trigger.focus({preventScroll:true});
+  return animatePopover(panel,true).then(()=>{
+    if(trigger.getAttribute('aria-expanded')==='false')overlay.hidden=true;
+  });
 }
 export function anchorPopover(panel,trigger){
   const at=trigger.getBoundingClientRect(), frame=trigger.closest('.fr-screen').getBoundingClientRect();
@@ -97,7 +116,6 @@ export function bindSelectPopovers(host){
       }
       if(trigger.isConnected)trigger.focus({preventScroll:true});
     };
-    let pending=options.find(option=>option.selected);
     for(const option of options){
       const button=document.createElement('button');
       button.type='button';
@@ -113,27 +131,10 @@ export function bindSelectPopovers(host){
         label.className='fr-press-label';
         button.append(label);
       }
-      button.insertAdjacentHTML('beforeend',selectionMark(option.selected));
       button.setAttribute('aria-pressed',String(option.selected));
-      button.onclick=()=>{
-        pending=option;
-        for(const rival of panel.querySelectorAll('button[aria-pressed]')){
-          const chosen=rival===button;
-          rival.setAttribute('aria-pressed',String(chosen));
-          rival.querySelector('.fr-selection-mark').outerHTML=selectionMark(chosen);
-        }
-        confirm.disabled=false;
-        focusVisibleChoice(button);
-      };
+      button.onclick=()=>close(option);
       panel.append(button);
     }
-    const confirm=document.createElement('button');
-    confirm.type='button';
-    confirm.className='fu-select-confirm';
-    confirm.textContent='Далее';
-    confirm.disabled=!pending;
-    confirm.onclick=()=>close(pending);
-    panel.append(confirm);
     panel.onclick=event=>{if(event.target===panel)close();};
     panel.oncancel=event=>{event.preventDefault();close();};
     field.append(panel);trigger.setAttribute('aria-expanded','true');

@@ -1,10 +1,10 @@
 import {formatEntryMoney} from './amount-pad.mjs';
-import {accountCardContents, amountText, dateText, drawer, esc, heading, icon, monthHeader, monthText, primary, categoryLabel, categoryTileButton, operationRows, budgetBar, selectionMark, accountMark, accountFieldContents} from './screens.mjs';
+import {accountCardContents, amountText, dateText, drawer, esc, heading, icon, monthHeader, monthText, primary, categoryLabel, categoryTileButton, operationRows, budgetBar, accountMark, accountFieldContents} from './screens.mjs';
 
 export const link = (label, action, id='', detail='') =>
   `<button type="button" class="np-link" data-section-action="${action}" data-id="${esc(id)}"><span><span class="fr-section-name"><span class="fr-press-label">${esc(label)}</span></span>${detail}</span></button>`;
 export const choice = (label,action,id,selected,detail='') =>
-  `<button type="button" class="fr-selection-choice" data-section-action="${action}" data-id="${esc(id)}" aria-pressed="${selected}"><span>${esc(label)}${detail}</span>${selectionMark(selected)}</button>`;
+  `<button type="button" class="fr-selection-choice" data-section-action="${action}" data-id="${esc(id)}" aria-pressed="${selected}"><span>${esc(label)}${detail}</span></button>`;
 export {budgetBar};
 export const small = value => `<small class="fr-muted">${esc(value)}</small>`;
 export const moneyLabel = value => `<strong class="np-money">${amountText(value)}</strong>`;
@@ -61,10 +61,11 @@ export function field({key,label,type='text',options,placeholder=label,required=
     <button type="button" class="fr-field-trigger" data-select-trigger="${esc(key)}" aria-label="${esc(label)}" aria-haspopup="dialog" aria-expanded="false">${isAccount?accountFieldContents(display,accountType):`<span data-select-caption>${esc(display)}</span>`}${icon('down')}</button>
     <select tabindex="-1" aria-hidden="true" aria-label="${esc(label)}" name="${esc(key)}" data-empty-label="${esc(label)}" ${required?'required':''}>${options.map(([id,label,type])=>option(id,label,value,isAccount?type:undefined)).join('')}</select></div>`;
   }
-  const control = type==='checkbox'
-      ? `<input type="checkbox" aria-label="${esc(label)}" name="${key}" ${value?'checked':''}>`
-      : `<input type="${type}" name="${key}" ${type==='file'?'accept=".json,application/json"':`value="${esc(value)}"`} ${min?`min="${esc(min)}"`:''} ${max?`max="${esc(max)}"`:''} aria-label="${esc(label)}" placeholder="${esc(placeholder)}" maxlength="${maxlength}" ${required?'required':''} autocomplete="off">`;
-  return `<label class="fr-section-field fu-field ${type==='checkbox'?'fr-check-field':''}">${type==='file'?`<span class="fu-field-caption">${esc(label)}</span>`:type==='checkbox'?`<span>${esc(label)}</span>`:''}${control}</label>`;
+  if(type==='checkbox')return `<label class="fr-section-field fr-check-field">
+    <input type="checkbox" name="${esc(key)}" ${value?'checked':''}>
+    <span>${esc(label)}</span></label>`;
+  const control=`<input type="${type}" name="${key}" ${type==='file'?'accept=".json,application/json"':`value="${esc(value)}"`} ${min?`min="${esc(min)}"`:''} ${max?`max="${esc(max)}"`:''} aria-label="${esc(label)}" placeholder="${esc(placeholder)}" maxlength="${maxlength}" ${required?'required':''} autocomplete="off">`;
+  return `<label class="fr-section-field fu-field">${type==='file'?`<span class="fu-field-caption">${esc(label)}</span>`:''}${control}</label>`;
 }
 
 export function formScreen({title,fields,values,error,busy,submitLabel='Сохранить',inside='',insideBefore='',danger=false}) {
@@ -150,17 +151,6 @@ export function goalProgress(goal) {
     ${small('Цель '+amountText(goal.target))}${goal.due?small('До '+dateText(goal.due)):''}</div>`;
 }
 
-export function categoryMonth(category,month,{distributed,hasPlan},operations) {
-  const percent=new Intl.NumberFormat('ru-RU',{style:'percent',maximumFractionDigits:2});
-  const share=distributed?`<div class="np-row"><span>Доля плана</span><strong>${percent.format(category.bps/10000)}</strong></div>`:'';
-  const plan=hasPlan?pair('План',category.plan):'';
-  const comparison=hasPlan?budgetBar(category.plan,category.spent,category.funded):'';
-  return heading(category.name)+monthControl(month)+`<div class="np-body fr-summary-category-body" data-section-scroll>
-    ${panel(pair('Расходы',category.spent)+plan+share+comparison)}
-    <h2 class="fr-section-title">Операции за месяц</h2>${operations}
-  </div>`;
-}
-
 export function shareScreen(state,categories,plan) {
   const totals=`<div class="np-island fr-share-totals">
     ${state.page==='distribution'?`<div class="np-row fr-plan-basis"><span>План на ${new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric'}).format(new Date(state.month+'-01T12:00:00')).replace(/ г\.$/,'')}</span>${moneyLabel(plan)}</div>`:''}
@@ -230,8 +220,8 @@ export function accountCard(account,balance,primaryAccount=false,caption='') {
     ${accountCardContents(account,balance,!primaryAccount)}${caption?small(caption):''}</button>`;
 }
 
-export function ledgerRow(name,action,id,amount,meta='') {
-  return `<button type="button" class="fr-ledger-row" data-section-action="${action}" data-id="${esc(id)}">
+export function ledgerRow(name,action,id,amount,meta='',selected) {
+  return `<button type="button" class="fr-ledger-row" data-section-action="${action}" data-id="${esc(id)}" ${selected===undefined?'':`aria-pressed="${selected}"`}>
     <span class="fr-ledger-name"><span class="fr-press-label">${esc(name)}</span></span>${moneyLabel(amount)}${meta}</button>`;
 }
 
@@ -258,11 +248,18 @@ export function recordHistory(doc,operation) {
   }).reverse().join('')+panel('<strong>Операция записана</strong>'+small(dateText((timeline[0]?.before || operation).date)));
 }
 
+export function historyDisclosure(doc,operation,open=false) {
+  return `<details class="fr-section-panel fr-record-history" ${open?'open':''}>
+    <summary><span>История изменений</span>${icon('down')}</summary>
+    <div>${recordHistory(doc,operation)}</div>
+  </details>`;
+}
+
 export function recordRows(doc,rows,query='',filters={}) {
   return operationRows(doc,rows.filter(o=>
     (!filters.from || o.date>=filters.from) && (!filters.to || o.date<=filters.to) &&
     (!filters.kind || o.kind===filters.kind) && (!filters.account || [o.accountId,o.toAccountId].includes(filters.account)) &&
     (!filters.categories?.length || o.allocations.some(a=>filters.categories.includes(a.categoryId) ||
-      filters.categories.includes(doc.categories.find(c=>c.id===a.categoryId)?.parentId)))
+      !filters.exactCategories&&filters.categories.includes(doc.categories.find(c=>c.id===a.categoryId)?.parentId)))
   ),query);
 }
