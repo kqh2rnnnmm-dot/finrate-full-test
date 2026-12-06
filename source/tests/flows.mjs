@@ -68,7 +68,33 @@ try{
     }else await page.locator('[data-entry=expense]').tap();
     await title('Расход');
     assert.equal(await button('Другие категории').isDisabled(),true);
+    const quickGroups=page.locator('.fr-quick-category-row');
+    const quickFood=quickGroups.getByRole('button',{name:'Продукты',exact:true});
+    const foodColor=()=>quickFood.evaluate(el=>getComputedStyle(el).backgroundColor);
+    assert.equal(await foodColor(),mode==='dark'?'rgb(55, 59, 69)':'rgb(230, 233, 238)');
+    assert.ok((await quickGroups.allTextContents()).some(row=>row.includes('Продукты')&&row.includes('Кофе')));
+    const amountFrame=page.locator('[data-screen=amount]');
+    const measureAmount=()=>amountFrame.evaluate(el=>({
+      scroll:getComputedStyle(el).overflow,
+      overflow:el.scrollHeight-el.clientHeight,
+      more:el.querySelector('.fr-quick-more').getBoundingClientRect().bottom<=el.getBoundingClientRect().bottom,
+      keys:[...el.querySelectorAll('.fr-key')].map(key=>key.offsetHeight),
+    }));
+    for(const size of [{width,height},{width:320,height:470}]){
+      await page.setViewportSize(size);
+      await page.waitForFunction(()=>{
+        const screen=document.querySelector('[data-screen=amount]');
+        const other=screen.querySelector('.fr-quick-more');
+        return other.getBoundingClientRect().bottom<=screen.getBoundingClientRect().bottom;
+      });
+      const layout=await measureAmount();
+      assert.equal(layout.scroll,'clip');
+      assert.ok(layout.overflow<=1&&layout.more,JSON.stringify(layout));
+      assert.equal(new Set(layout.keys).size,1);
+    }
+    await page.setViewportSize({width,height});
     for(const key of ['1','2','Запятая','5'])await button(key).click();
+    assert.equal(await foodColor(),mode==='dark'?'rgb(36, 62, 93)':'rgb(229, 239, 252)');
     await button('Другие категории').click();
     await title('Категория');
     await checkCategoryButtonLayer(true);
@@ -80,6 +106,7 @@ try{
     await checkCategoryButtonLayer(false);
     await nextCategory.click();
     await button('Понятно').click();
+    assert.equal(await button('Выбрать категорию').innerText(),'Продукты → Супермаркеты');
     await button('Выбрать категорию').click();
     const selectedStore=page.locator('[data-category][aria-pressed=true]');
     assert.equal(await selectedStore.textContent(),'Супермаркеты');
@@ -215,6 +242,26 @@ try{
     await accountNext.click();
     await button('Сохранить').click();
     await button('Сводка').waitFor();
+
+    await page.locator('[data-entry=expense]').tap();
+    await page.keyboard.type('999999999,99');
+    const output=page.locator('.fr-amount-display output');
+    assert.match(await output.textContent(),/^999[ \s]999[ \s]999,99\s₽$/);
+    assert.ok(await output.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await quickGroups.getByRole('button',{name:'Супермаркеты',exact:true}).click();
+    assert.equal(await button('Выбрать категорию').innerText(),'Продукты → Супермаркеты');
+    await back();
+    const selectedQuick=quickGroups.locator('button[aria-pressed=true]');
+    assert.equal(await selectedQuick.textContent(),'Супермаркеты');
+    assert.equal(await selectedQuick.evaluate(el=>getComputedStyle(el).backgroundColor),
+      mode==='dark'?'rgb(133, 185, 255)':'rgb(8, 103, 212)');
+    await button('Другие категории').click();
+    const parent=button('Подкатегории: Продукты');
+    if(await parent.getAttribute('aria-expanded')==='false')await parent.click();
+    await button('Без подкатегории').click();
+    await nextCategory.click();
+    assert.equal(await button('Выбрать категорию').innerText(),'Продукты');
+
     assert.deepEqual(errors,[]);
     await context.close();
     console.log('PASS',width,height,mode,'оба ввода, редактирование, отмена, сводка, сохранение без сети');

@@ -21,6 +21,7 @@ const paths={
   pencil:'<path d="m14 6 4 4M5 19l1-5L16 4a3 3 0 0 1 4 4L10 18Z"/>',
   calendar:'<rect x="4" y="6" width="16" height="15" rx="2"/><path d="M8 3v5m8-5v5M4 11h16"/>',
   account:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/>',
+  erase:'<path d="M20 5H9L2 12l7 7h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Z"/><path d="m12 9 6 6m0-6-6 6"/>',
   check:'<path d="m5 12 4 4L19 6"/>',
   plus:'<path d="M12 5v14M5 12h14"/>'
 };
@@ -70,16 +71,98 @@ export function menu(open,demo) {
 }
 
 export function keypad(kind,buffer,valid,title=labels[kind],next='next',footer=primary('Далее',next,valid?'':'disabled')) {
-  return heading(title,kind)+`<div class="fr-amount-display"><output class="fr-money ${buffer?'':'fr-empty'}" aria-label="Сумма" aria-live="polite">${esc(enteredMoney(buffer))}</output></div><div class="fr-keypad" role="group" aria-label="Ввод суммы">${['1','2','3','4','5','6','7','8','9',',','0','backspace'].map(key=>`<button type="button" class="fr-key" data-key="${key}" aria-label="${key==='backspace'?'Удалить цифру':key===','?'Запятая':key}">${key==='backspace'?'⌫':key}</button>`).join('')}</div>`+footer;
+  return heading(title,kind)+`<div class="fr-amount-display"><output class="fr-money ${buffer?'':'fr-empty'}" aria-label="Сумма" aria-live="polite">${esc(enteredMoney(buffer))}</output></div><div class="fr-keypad" role="group" aria-label="Ввод суммы">${['1','2','3','4','5','6','7','8','9',',','0','backspace'].map(key=>`<button type="button" class="fr-key" data-key="${key}" aria-label="${key==='backspace'?'Удалить цифру':key===','?'Запятая':key}">${key==='backspace'?icon('erase'):key}</button>`).join('')}</div>`+footer;
 }
 export const quickCategoryLimit=4;
 
 export function quickExpenseFooter(categories,enabled,selected) {
   const disabled=enabled?'':'disabled';
-  return `<div class="fr-quick-expense" role="group" aria-label="Частые категории">
-    ${categories.map(category=>`<button type="button" data-action="quick-category" data-id="${esc(category.id)}" aria-pressed="${category.id===selected}" title="${esc(category.name)}" ${disabled}><span>${esc(category.name)}</span></button>`).join('')}
-    <button type="button" data-action="quick-more" ${disabled}><span>Другие категории</span></button>
+  return `<div class="fr-quick-expense">
+    <div class="fr-quick-categories" role="group" aria-label="Частые категории" ${categories.length?'':'hidden'}>
+      ${categories.map((category,rank)=>`<button type="button" data-quick-rank="${rank}" data-action="quick-category" data-id="${esc(category.id)}" aria-pressed="${category.id===selected}" title="${esc(category.name)}" ${disabled}><span>${esc(category.name)}</span></button>`).join('')}
+    </div>
+    <button class="fr-quick-more" type="button" data-action="quick-more" ${disabled}>Другие категории</button>
   </div>`;
+}
+
+function quickCategoryRows(items,available,gap) {
+  const rows=[];
+  let row,remaining=0;
+  for(const item of items){
+    if(item.wide){
+      rows.push([item]);
+      continue;
+    }
+    if(item.width>remaining){
+      row=[];
+      rows.push(row);
+      remaining=available;
+    }
+    row.push(item);
+    remaining-=item.width+gap;
+  }
+  return rows;
+}
+
+export function fitQuickCategories(area) {
+  if(!area)return;
+  const buttons=[...area.querySelectorAll('[data-quick-rank]')].sort((a,b)=>a.dataset.quickRank-b.dataset.quickRank);
+  if(!buttons.length)return;
+
+  const focused=document.activeElement;
+  const more=area.nextElementSibling;
+  area.hidden=false;
+  for(const row of area.children)row.hidden=false;
+  const style=getComputedStyle(area);
+  const horizontalPadding=parseFloat(style.paddingLeft)+parseFloat(style.paddingRight);
+  const verticalPadding=parseFloat(style.paddingTop)+parseFloat(style.paddingBottom);
+  const available=area.clientWidth-horizontalPadding;
+  const gap=parseFloat(style.gap);
+  const half=(available-gap)/2;
+  const items=buttons.map(button=>{
+    const label=button.firstElementChild;
+    label.style.removeProperty('font-size');
+    const text=document.createRange();
+    text.selectNodeContents(label);
+    const width=text.getBoundingClientRect().width;
+    const padding=parseFloat(getComputedStyle(button).paddingLeft)*2;
+    if(width+padding>available){
+      const size=parseFloat(getComputedStyle(label).fontSize);
+      label.style.fontSize=Math.max(13,Math.floor(size*(available-padding)/width*10)/10)+'px';
+    }
+    return {button,width:width+padding,wide:width+padding>Math.min(half,156)};
+  });
+
+  const footer=area.parentElement;
+  const [header,amount,keypad]=footer.parentElement.children;
+  const frame=footer.parentElement;
+  const footerStyle=getComputedStyle(footer);
+  const space=frame.clientHeight-header.offsetHeight-more.offsetHeight-
+    parseFloat(footerStyle.marginTop)-parseFloat(footerStyle.marginBottom)-parseFloat(footerStyle.rowGap)-
+    (getComputedStyle(frame).display==='grid'?amount.offsetHeight:keypad.offsetHeight+parseFloat(getComputedStyle(amount).minHeight));
+  const rowHeight=parseFloat(getComputedStyle(buttons[0]).minHeight);
+  const maxRows=Math.max(0,Math.floor((space-verticalPadding+gap)/(rowHeight+gap)));
+  let rows=quickCategoryRows(items,available,gap);
+  while(rows.length>maxRows){
+    items.pop();
+    rows=quickCategoryRows(items,available,gap);
+  }
+
+  const fragment=document.createDocumentFragment();
+  for(const items of rows){
+    const row=document.createElement('div');
+    row.className='fr-quick-category-row';
+    row.append(...items.map(item=>item.button));
+    fragment.append(row);
+  }
+  // Retain the other choices for a later resize. They stay reachable in the full list.
+  const hidden=document.createElement('div');
+  hidden.hidden=true;
+  for(const button of buttons)if(area.contains(button))hidden.append(button);
+  fragment.append(hidden);
+  area.replaceChildren(fragment);
+  area.hidden=!rows.length;
+  if(buttons.includes(focused))(focused.closest('[hidden]')?more:focused).focus({preventScroll:true});
 }
 
 export function rankedCategories(doc,kind) {
@@ -94,24 +177,25 @@ export function rankedCategories(doc,kind) {
     .sort((first,second)=>(uses.get(second.id)||0)-(uses.get(first.id)||0));
 }
 
-export function categoryTileButton(category,attributes,{child=false,selected,detail=''}={}) {
+export function categoryTileButton(category,attributes,{child=false,selected,detail='',label=category.name}={}) {
   return `<button type="button" class="${child?'fr-menu-item':'fr-operation-picker-choice'} fr-tile-choice" ${attributes}
-    ${selected===undefined?'':`aria-pressed="${selected}"`}><span class="fr-press-label">${esc(category.name)}</span>${detail}</button>`;
+    ${selected===undefined?'':`aria-pressed="${selected}"`}><span class="fr-press-label">${esc(label)}</span>${detail}</button>`;
 }
 
-export function categoryTiles(items,{query='',expanded=new Set(),selected=()=>false,hidden=new Set(),row}) {
+export function categoryTiles(items,{query='',expanded=new Set(),selected=()=>false,hidden=new Set(),row,chooseParentInside=false}) {
   const search=query.trim().toLocaleLowerCase('ru');
   const ids=new Set(items.map(category=>category.id));
   const matches=category=>category.name.toLocaleLowerCase('ru').includes(search);
   return items.filter(category=>!ids.has(category.parentId)).map(parent=>{
     const children=items.filter(child=>child.parentId===parent.id&&!hidden.has(child.id)&&(matches(parent)||matches(child)));
     if(!children.length&&(hidden.has(parent.id)||!matches(parent)))return '';
-    const open=children.some(selected)||expanded.has(parent.id)||Boolean(search);
+    const parentInside=chooseParentInside&&children.length>0;
+    const open=children.some(selected)||parentInside&&selected(parent)||expanded.has(parent.id)||Boolean(search);
+    const fold=children.length?`<button type="button" class="fr-category-tile-fold${parentInside?' fr-category-group-trigger':''}" data-quick-fold="${esc(parent.id)}"
+        aria-expanded="${open}" aria-label="Подкатегории: ${esc(parent.name)}">${parentInside?`<span>${esc(parent.name)}</span>`:''}${icon('down')}</button>`:'';
     return `<section class="fr-category-tile">
-      <div class="fr-category-tile-head">${row(parent,false)}
-      ${children.length?`<button type="button" class="fr-category-tile-fold" data-quick-fold="${esc(parent.id)}"
-        aria-expanded="${open}" aria-label="Подкатегории: ${esc(parent.name)}">${icon('down')}</button>`:''}</div>
-      ${children.length?`<div class="fr-category-tile-children fr-menu-children" ${open?'':'hidden'}>${children.map(child=>row(child,true)).join('')}</div>`:''}
+      <div class="fr-category-tile-head">${parentInside?'':row(parent,false)}${fold}</div>
+      ${children.length?`<div class="fr-category-tile-children fr-menu-children" ${open?'':'hidden'}>${parentInside?row(parent,true,'Без подкатегории'):''}${children.map(child=>row(child,true)).join('')}</div>`:''}
     </section>`;
   }).join('');
 }
@@ -144,11 +228,9 @@ export function categoryRows(doc,kind,chosen,query,locked='',scope='operation',r
   const {action,choice,menu}=categoryControls[scope];
   const candidates=ranked?rankedCategories(doc,kind):doc.categories.filter(c=>c.type===kind&&!c.archived&&!c.mergedInto);
   const items=candidates.filter(c=>!locked||c.id===locked||c.parentId===locked);
-  const hidden=ranked==='remaining'&&!query.trim()?new Set(items.slice(0,quickCategoryLimit)
-    .filter(category=>category.id!==chosen).map(category=>category.id)):new Set();
   const selected=category=>category.id===chosen;
-  const rows=categoryTiles(items,{query,hidden,expanded,selected,row:(category,child)=>
-    categoryTileButton(category,`${choice}="${esc(category.id)}"`,{child,selected:selected(category)})});
+  const rows=categoryTiles(items,{query,expanded,selected,chooseParentInside:ranked==='quick',row:(category,child,label)=>
+    categoryTileButton(category,`${choice}="${esc(category.id)}"`,{child,selected:selected(category),label})});
   return rows||(query.trim()? `<button type="button" class="fr-operation-picker-choice" ${action}="${menu}">${icon('plus')}<span>Создать «${esc(query.trim())}»</span></button>`
     :'<p class="fr-no-operations">Категорий пока нет.</p>');
 }
@@ -252,7 +334,7 @@ export function review(doc,draft,previous,dirty,error,busy,archived=false,refund
   return heading(labels[draft.kind],draft.kind)+`<div class="fr-review-body">
 <div class="fr-review-card">
 ${reviewRow('amount','Изменить сумму',enteredMoney(draft.amount),'pencil','fr-review-money',readonly)}
-${reviewRow('category','Выбрать категорию',esc(name)+(parent?`<span class="fr-payment-actions-parent">${esc(parent)}</span>`:''),'pencil','',readonly)}
+${reviewRow('category','Выбрать категорию',parent&&quickReview?`<span class="fr-review-category-path">${esc(parent)} → ${esc(name)}</span>`:esc(name)+(parent?`<span class="fr-payment-actions-parent">${esc(parent)}</span>`:''),'pencil','',readonly)}
 ${reviewRow('date','Изменить дату',esc(draft.date===quickReview?.today?'Сегодня':dateText(draft.date)),'calendar','',readonly)}
 ${(hasAccounts||account||quickReview)?reviewRow('account','Выбрать счёт операции',account?accountFieldContents(account.name,accountType(account)):'Без счёта','account','fr-account',readonly||!hasAccounts&&!account):''}
 ${statementDue||statement&&quickReview?reviewRow('credit-date','Изменить срок погашения по выписке',statementDue?`До ${esc(dateText(statementDue))} по выписке`:'Указать срок по выписке','calendar','',readonly):''}
