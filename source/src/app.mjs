@@ -123,7 +123,7 @@ const isDirectIncome=()=>draft?.kind==='income'&&!previous&&
   (origin==='home'||origin==='section'&&sections.page()==='income-choice');
 const isQuickOperation=()=>isQuickExpense()||isDirectIncome();
 const showQuickCategories=()=>isQuickOperation()&&!editing;
-const operationCategoryOrder=()=>isQuickOperation()?(showQuickCategories()?'remaining':'all'):'';
+const operationCategoryOrder=()=>isQuickOperation()?'quick':'';
 const isDirty=()=>JSON.stringify(draft)!==initial;
 function start(kind,context={}){
   resetDraft();
@@ -522,6 +522,7 @@ function layoutScreen(){
   floatListControls(page);
   fitBottomIslands(page);
   sections.layoutAccountPanel();
+  screen.fitQuickCategories(host.querySelector('.fr-quick-categories'));
   host.querySelectorAll('.fu-money-field,.fr-amount-display output,[data-drawer-money]').forEach(fitEntryMoney);
 }
 window.addEventListener('resize',layoutScreen);

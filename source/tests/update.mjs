@@ -8,7 +8,7 @@ import {chromium} from 'playwright';
 import binary from '@sparticuz/chromium';
 import {scope,serveFixture,fixture} from './fixture-server.mjs';
 
-const oldReleases={legacy:'0097d580584a6456f9ec9453d613bb17a420bbd2',published:'8fd14ef2dd5951069b03022751cf076738da8819',previous:'0a0fd28c7db8f2e50361b34ff4776f5a2d210cc6',test14:'0487f7493bfa057d0923c0b457d551f0019f84cf',test16:'dd315103da45e441441d4a8a041962a862c84fff',test19:'4fa47a49c806fea774ab2673a0344004fb7f40a3'};
+const oldReleases={legacy:'0097d580584a6456f9ec9453d613bb17a420bbd2',published:'8fd14ef2dd5951069b03022751cf076738da8819',previous:'0a0fd28c7db8f2e50361b34ff4776f5a2d210cc6',test14:'0487f7493bfa057d0923c0b457d551f0019f84cf',test16:'dd315103da45e441441d4a8a041962a862c84fff',test19:'4fa47a49c806fea774ab2673a0344004fb7f40a3',test20:'fcb60ffaa2779cc0cad501a5a3a367007c2ece6e'};
 const work=await mkdtemp(join(tmpdir(),'finrate-update-'));
 const results=process.env.FINRATE_UPDATE_SCREENSHOTS || 'verification/visual-patch';
 const readBuild=async path=>JSON.parse((await readFile(join(path,'sw.js'),'utf8')).match(/const build = (.*);/)[1]);
@@ -276,7 +276,7 @@ try{
   await upgradeCredit.close();
   console.log('PASS test.14 upgrade: balances, credit limits, debt and own funds are preserved');
 
-  for(const previousVersion of [16,19]){
+  for(const previousVersion of [16,19,20]){
     served='test'+previousVersion;
     const liveContext=await browser.newContext(options);
     const live=await liveContext.newPage();
