@@ -1,11 +1,11 @@
-import {closeAnimatedDialog,animatePopover,bindSelectPopovers,pressFeedback,focusVisibleChoice} from './popovers.mjs';
+import {closeAnimatedDialog,animatePopover,bindSelectPopovers,focusVisibleChoice,showCategoryActions} from './popovers.mjs';
 import {spendingRoom, isCredit} from './engine/credit.mjs';
 import {editAmount,normalizedAmount,validAmount,fitEntryMoney} from './amount-pad.mjs';
 import {openHelp,attachHelp} from './first-use-help.mjs';
 import {incomeOccurrences} from './engine/planning.mjs';
 import * as ledger from './ledger.mjs';
 import {createSections} from './section-controller.mjs';
-import {recordHistory, recordRows, field, dateFieldText} from './sections.mjs';
+import {historyDisclosure, recordRows, field, dateFieldText} from './sections.mjs';
 import * as screen from './screens.mjs';
 import {monthEnd,primaryAccount,expenseShortfall} from './engine/month-budget.mjs';
 import {localDate,refundRemaining} from './engine/operations.mjs';
@@ -55,6 +55,29 @@ const statusBarObserver=new MutationObserver(records=>{
 statusBarObserver.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open']});
 colorScheme.addEventListener('change',syncStatusBar);
 syncStatusBar();
+const rotationNotice=document.querySelector('#fr-orientation-notice');
+const phoneLandscape=matchMedia('(orientation:landscape) and (pointer:coarse) and (max-height:550px)');
+let rotationExit;
+function syncOrientation(){
+  if(phoneLandscape.matches){
+    rotationExit?.cancel();
+    rotationExit=null;
+    if(!rotationNotice.open)rotationNotice.showModal();
+    return;
+  }
+  if(!rotationNotice.open||rotationExit)return;
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches){rotationNotice.close();return;}
+  rotationExit=rotationNotice.animate([{opacity:1},{opacity:0}],{delay:100,duration:170,easing:'ease-out',fill:'both'});
+  const animation=rotationExit;
+  animation.finished.then(()=>{
+    if(rotationExit!==animation)return;
+    rotationNotice.close();
+    animation.cancel();
+    rotationExit=null;
+  },()=>{});
+}
+rotationNotice.addEventListener('cancel',event=>event.preventDefault());
+phoneLandscape.addEventListener('change',syncOrientation);
 const menuButton=root.querySelector('.fr-persistent-menu');
 const updateMenu=bindMenuGlyph(menuButton);
 const parseMonth=date=>{const [year,month]=date.slice(0,7).split('-').map(Number);return new Date(year,month-1,15,12);};
@@ -69,19 +92,47 @@ let operationFilters={}, pendingFilters={}, filterQuery='', filterScroll=0, pick
 let pendingCategory='', pendingDate='', quickReviewBack='amount';
 const expandedQuickCategories=new Set(), expandedFilterCategories=new Set();
 let categoryScroll=0, filterFocus, accountFocus, dateFocus;
-const {reviewHelpKey}=ledger;
-let reviewHelpSeen=false;
-try{reviewHelpSeen=localStorage.getItem(reviewHelpKey)==='seen';}catch{}
-function acknowledgeReviewHelp(){
-  reviewHelpSeen=true;
-  try{localStorage.setItem(reviewHelpKey,'seen');}catch{}
+const guidanceKey='finrate-guidance-v1'+(demoMode?'-demo':'');
+let seenGuidance=new Set();
+try{seenGuidance=new Set(JSON.parse(localStorage.getItem(guidanceKey)||'[]'));}catch{}
+try{if(localStorage.getItem(ledger.reviewHelpKey)==='seen')seenGuidance.add('review-operation');}catch{}
+function rememberGuidance(topic){
+  seenGuidance.add(topic);
+  try{localStorage.setItem(guidanceKey,JSON.stringify([...seenGuidance]));}catch{}
+}
+const sectionGuidance={trend:'summary',summary:'summary',accounts:'accounts',payments:'payments',
+  'credit-intro':'credit','income-plans':'income-plans','income-choice':'income-choice',distribution:'distribution',
+  savings:'savings','transfer-accounts':'transfer','transfer-intro':'transfer','data-management':'data-management',categories:'categories'};
+
+function guideScreen(){
+  let topic, inFlow=false;
+  if(route==='home')topic='welcome';
+  if(route==='amount'&&showQuickCategories()){topic=draft.kind+'-amount';inFlow=true;}
+  if(route==='category'){topic='choose-category';inFlow=true;}
+  if(route==='review'){topic='review-operation';inFlow=!previous;}
+  if(route==='operations')topic='operation-history';
+  if(route==='section'){
+    const flow=sections.guidanceForStep();
+    topic=flow||sectionGuidance[sections.page()];
+    inFlow=Boolean(flow);
+  }
+  const title=host.querySelector('.fr-header :is(.fr-title,.fr-brand)');
+  if(!topic||!title)return;
+  const auto=inFlow&&!seenGuidance.has(topic);
+  const trigger=attachHelp(title,topic);
+  layoutScreen();
+  if(!auto)return;
+  openHelp(topic,true,null,null,null,{
+    seen:()=>rememberGuidance(topic),
+    closed:()=>trigger.focus({preventScroll:true})
+  },trigger);
 }
 let note='', error='', busy=false, leave=null, accountChoice='';
 
 const doc=ledger.document;
 const listNode=()=>host.querySelector('.fr-operation-list,.np-body');
 function move(to) {
-  if(route==='category')categoryScroll=host.querySelector('[data-category-results]')?.scrollTop||0;
+  if(route==='category')categoryScroll=host.querySelector('[data-category-results]')?.scrollTop??categoryScroll;
   route=to;render();
 }
 function closeMenu(){
@@ -141,7 +192,8 @@ function startHomeEntry(kind){
   return start(kind);
 }
 function operationsScreen(){
-  const active=Object.values(operationFilters).filter(value=>Array.isArray(value)?value.length:Boolean(value)).length;
+  const {kind,account,from,to,categories}=operationFilters;
+  const active=[kind,account,from,to,categories?.length].filter(Boolean).length;
   return screen.heading('Операции')+`<div class="fr-toolbar"><input type="search" class="fr-payment-actions-input" data-search-operation
     aria-label="Поиск по категории, подкатегории, счёту или заметке" placeholder="Поиск" value="${screen.esc(operationQuery)}">
     <button type="button" class="fr-filter-button" data-action="filter-open" aria-label="Фильтры${active?', выбрано '+active:''}"><span>Фильтры</span>${active?`<span class="fr-filter-count" aria-hidden="true">${active}</span>`:''}</button></div>
@@ -155,7 +207,9 @@ function filterScreen(){
     {key:'from',label:'С даты',type:'date',required:false},
     {key:'to',label:'По дату',type:'date',required:false}
   ];
-  const selected=doc().categories.filter(c=>pendingFilters.categories?.includes(c.id));
+  const selectedIds=new Set(pendingFilters.categories);
+  const selected=doc().categories.filter(c=>selectedIds.has(c.id)&&
+    !(c.parentId&&filterFamily(c.parentId).every(id=>selectedIds.has(id))));
   const canPick=!pendingFilters.kind||['income','expense'].includes(pendingFilters.kind);
   return screen.heading('Фильтры')+`<div class="np-body fr-filters-body">
     ${fields.slice(0,2).map(f=>field({...f,required:false},pendingFilters[f.key])).join('')}
@@ -166,12 +220,25 @@ function filterScreen(){
     <div class="fr-filter-actions"><button type="button" class="fr-section-secondary" data-action="filter-reset">Сбросить</button>
     <button type="button" class="fr-primary" data-action="filter-apply">Показать</button></div>`;
 }
+function filterFamily(id){
+  return [id,...doc().categories.filter(c=>c.parentId===id).map(c=>c.id)];
+}
+function filterState(id,direct=false){
+  if(!id)return !pickedFilters.length;
+  const rows=direct?[id]:filterFamily(id);
+  const count=rows.filter(value=>pickedFilters.includes(value)).length;
+  return count===rows.length?true:count?'mixed':false;
+}
 function filterCategories(){
   const kinds=['expense','income'].filter(kind=>!pendingFilters.kind||kind===pendingFilters.kind);
-  const selected=category=>pickedFilters.includes(category.id);
   return kinds.map(kind=>screen.categoryTiles(doc().categories.filter(c=>c.type===kind),{
-    query:filterQuery,expanded:expandedFilterCategories,selected,row:(category,child)=>
-      screen.categoryTileButton(category,`data-filter-id="${screen.esc(category.id)}"`,{child,selected:selected(category)})
+    query:filterQuery,expanded:expandedFilterCategories,
+    selected:category=>pickedFilters.includes(category.id),
+    directRow:(category)=>screen.categoryTileButton(category,
+      `data-filter-id="${screen.esc(category.id)}" data-filter-direct`,
+      {child:true,label:'Без подкатегории',selected:filterState(category.id,true)}),
+    row:(category,child)=>screen.categoryTileButton(category,`data-filter-id="${screen.esc(category.id)}"`,
+      {child,selected:filterState(category.id)})
   })).join('')||'<p class="fr-no-operations">Категории не найдены.</p>';
 }
 function returnToOperations(){
@@ -241,14 +308,14 @@ function back(){
     case 'plan': return move('home');
     case 'filters': return returnToOperations();
     case 'filter-picker': return move('filters');
-    case 'history': case 'cancel': return showReview();
+    case 'cancel': return showReview();
     case 'unsaved': {const from=leave.from;leave=null;return move(from);}
     case 'amount':
       if(editing)return showReview();
       if(isDirty()||buffer)return getLeave(finish);
       return finish();
     case 'category':
-      if(showCreate){showCreate=false;return render();}
+      if(showCreate)return action('category-create-menu');
       if(editing)return showReview();
       if(!showQuickCategories())buffer=draft.amount;
       return move('amount');
@@ -351,7 +418,9 @@ async function createCategory(){
     await ledger.addOperationCategory({id,name:name.trim(),type:draft.kind,parentId:parentId||null});
     busy=false;
     if(categoryRoot&&parentId!==categoryRoot)categoryRoot='';
-    pendingCategory=id;showCreate=false;query='';move('category');
+    pendingCategory=id;showCreate=false;query='';
+    route='category';
+    return selectedCategory(id);
   }catch(cause){
     categoryForm.error=cause.code==='NAME_EXISTS'?'Такое название уже есть.':'Не удалось создать категорию.';
     busy=false;render();
@@ -387,15 +456,10 @@ function action(id,detail){
       if(!showQuickCategories()||!validAmount(buffer))return;
       draft.amount=normalizedAmount(buffer);
       return selectedCategory(detail);
-    case 'review-help-ok':
-      acknowledgeReviewHelp();
-      render();
-      return host.querySelector('[data-help=operations]')?.focus();
-    case 'review-help-more':
-      acknowledgeReviewHelp();
-      render();
-      return openHelp('operations');
-    case 'category-next': if(pendingCategory)return selectedCategory(pendingCategory);return;
+    case 'replay-guidance':
+      seenGuidance.clear();
+      try{localStorage.removeItem(guidanceKey);localStorage.removeItem(ledger.reviewHelpKey);}catch{}
+      return move('home');
     case 'date-next':
       if(!pendingDate)return;
       if(route==='credit-date'){draft.creditDueDate=pendingDate;return showReview();}
@@ -413,12 +477,8 @@ function action(id,detail){
     case 'filter-category':
       filterQuery='';expandedFilterCategories.clear();filterFocus=pendingFilters.categories?.at(-1);pickedFilters=[...(pendingFilters.categories||[])];return move('filter-picker');
     case 'filter-category-save':
-      pendingFilters.categories=[...pickedFilters];return move('filters');
+      pendingFilters.categories=[...pickedFilters];pendingFilters.exactCategories=true;return move('filters');
     case 'section-save-share': case 'transfer-accept': return sections.action(id);
-    case 'account-next':
-      if(route!=='account'||selectedAccountWarning().shortfall||
-        (accountChoice!==null&&!doc().accounts.some(a=>a.id===accountChoice&&!a.archived&&(draft.kind!=='income'||a.financeType!=='credit'))))return;
-      return chooseAccount(accountChoice);
     case 'fund-expense': {
       const warning=selectedAccountWarning();
       if(route==='account'&&warning.transfer)sections.fundExpense(accountChoice,warning.shortfall,()=>move('account'));
@@ -459,19 +519,9 @@ function action(id,detail){
     case 'accept-note':
       if(note.length<=500&&!previous?.cancelled)draft.note=note;
       return showReview();
-    case 'category-create-menu': {
-      const popover=host.querySelector('.fr-operation-create-menu');
-      if(popover){
-        if(popover.dataset.closing)return;
-        popover.dataset.closing='true';
-        host.querySelector('.fr-operation-create-dismiss').dataset.closing='true';
-        return animatePopover(popover,true).then(()=>{if(popover.isConnected){showCreate=false;render();}});
-      }
-      showCreate=true;render();
-      pressFeedback(host.querySelector('.fr-category-new[data-action=category-create-menu]'));
-      animatePopover(host.querySelector('.fr-operation-create-menu'));
-      return;
-    }
+    case 'category-create-menu':
+      showCreate=!showCreate;
+      return showCategoryActions(host,showCreate);
     case 'new-category': case 'new-subcategory':
       categoryForm={sub:id==='new-subcategory',name:query.trim(),initial:'',parentId:'',error:''};
       move('category-new');
@@ -481,11 +531,11 @@ function action(id,detail){
     case 'discard': {const discard=leave.onDiscard;leave=null;return discard();}
     case 'cancel': error='';return move('cancel');
     case 'cancel-confirm': return void cancel();
-    case 'history': return move('history');
   }
 }
 
 function floatListControls(page){
+  if(page?.matches('[data-screen="filter-picker"]'))return;
   const body=page?.querySelector(':scope > :is(.np-body,.fr-menu-list,.fr-operation-list,.fr-payment-actions-list,.fr-category-browser,.fr-section-form)');
   if(!body||!page.querySelector(':scope > .fr-header'))return;
   const preceding=[];
@@ -540,7 +590,7 @@ function render(){
   switch(route){
     case 'home': markup=homeScreen(doc(),localDate(),demoMode);break;
     case 'plan': markup=planScreen(doc(),localDate());break;
-    case 'menu': markup=screen.menu(menuGroup,demoMode);break;
+    case 'menu': markup=screen.menu(menuGroup,demoMode,demoMode);break;
     case 'help': markup='';break;
     case 'amount':
       markup=screen.keypad(draft.kind,buffer,validAmount(buffer),undefined,undefined,showQuickCategories()
@@ -561,7 +611,7 @@ function render(){
       markup=screen.review(doc(),draft,previous,isDirty(),error,busy,
         doc().accounts.some(a=>a.id===previous?.accountId&&a.archived),
         previous?.kind==='expense'&&!previous.cancelled&&!previous.referenceId&&refundRemaining(doc(),previous.id).some(x=>x.amount>0),
-        isQuickOperation()?{today:localDate(),help:!reviewHelpSeen}:null);
+        isQuickOperation()?{today:localDate()}:null,previous?historyDisclosure(doc(),previous):'');
       break;
     }
     case 'note': markup=screen.noteScreen(note,previous?.cancelled||doc().accounts.some(a=>a.id===previous?.accountId&&a.archived));break;
@@ -570,9 +620,9 @@ function render(){
     case 'filter-picker':
       markup=screen.heading('Категории')+
         `<div class="fr-payment-actions-search"><input type="search" data-filter-search aria-label="Поиск категории" placeholder="Поиск"
-        value="${screen.esc(filterQuery)}"></div><div class="fr-payment-actions-list">
+        value="${screen.esc(filterQuery)}"></div><div class="fr-payment-actions-list fr-filter-categories">
         <div class="fr-category-tile"><div class="fr-category-tile-head">${screen.categoryTileButton({name:'Все категории'},'data-filter-id=""',{selected:!pickedFilters.length})}</div></div>
-        <div data-filter-results>${filterCategories()}</div></div>`+screen.primary('Сохранить','filter-category-save');
+        <div data-filter-results>${filterCategories()}</div></div>`+screen.primary('ОК','filter-category-save');
       break;
     case 'section': markup=sections.render();break;
     case 'unsaved': markup=screen.unsaved();break;
@@ -584,8 +634,6 @@ function render(){
       markup=screen.heading('Отменить операцию?')+
       `<div class="fr-unsaved-content"><p class="fr-unsaved-message">${screen.esc(message)}</p><div class="fr-unsaved-actions"><button type="button" class="fr-primary fr-cancel-confirm" data-action="cancel-confirm" ${busy?'disabled':''}>Отменить операцию</button><button type="button" class="fr-unsaved-discard" data-action="back" ${busy?'disabled':''}>Оставить операцию</button></div><p role="alert">${screen.esc(error)}</p></div>`;break;
     }
-    case 'history':
-      markup=screen.heading('История изменений')+`<div class="np-body">${recordHistory(doc(),previous)}</div>`;break;
   }
   const core=tab?'data-core="'+tab+'"':'';
   host.innerHTML=`<section class="fr-screen" data-screen="${route}" ${core} ${route==='section'?'data-section-page':''}>${markup}${tab?bottomNav(tab):''}</section>`;
@@ -596,29 +644,19 @@ function render(){
   openHomeEntry=bindHomeEntry(host.querySelector('.fr-home-entry'),startHomeEntry);
   if(route==='help')openHelp('',false,host.firstElementChild,()=>move('menu'),layoutScreen);
   if(route==='section')sections.restore();
-  else if(route==='review'&&isQuickOperation()&&reviewHelpSeen){
-    attachHelp(host.querySelector('.fr-header .fr-title'),'operations');
-  }else if(route==='amount'&&!editing&&!isQuickOperation()&&doc().operations.length){
-    const header=host.querySelector('.fr-header');
-    attachHelp(header?.querySelector('.fr-title'),'operations');
-  }
-  const reviewHelp=host.querySelector('.fr-review-first-help');
-  if(reviewHelp){
-    reviewHelp.addEventListener('cancel',event=>event.preventDefault());
-    reviewHelp.showModal();
-    animatePopover(reviewHelp);
-  }
   layoutScreen();
   if(route==='section')sections.restoreScroll();
   if(route==='menu')host.querySelector('#fr-menu-panel').scrollTop=menuScroll;
-  if(route==='category'&&!showCreate){
+  if(route==='category'){
     host.querySelector('[data-category-results]').scrollTop=categoryScroll;
     if(pendingCategory)focusChoice('category',pendingCategory);
   }
   if(route==='amount'&&showQuickCategories()&&draft.categoryId)focusVisibleChoice(host.querySelector('[data-action=quick-category][aria-pressed=true]'));
-  if(route==='filter-picker'&&filterFocus!==undefined)focusChoice('filter-id',filterFocus);
+  if(route==='filter-picker'&&filterFocus!==undefined)focusVisibleChoice(host.querySelector(`[data-filter-id="${CSS.escape(filterFocus)}"]:not([data-filter-direct])`));
   if(route==='account'&&accountFocus!==undefined)focusChoice('account',accountChoice||'');
   if((route==='date'||route==='credit-date')&&dateFocus)focusChoice('date',pendingDate);
+  guideScreen();
+  syncOrientation();
 }
 
 function focusChoice(key,value){focusVisibleChoice(host.querySelector(`[data-${key}="${CSS.escape(value)}"]`));}
@@ -725,13 +763,15 @@ host.addEventListener('click',event=>{
   const button=event.target.closest('button');
   if(!button||button.disabled)return;
   const data=button.dataset;
-  if(data.help!==undefined)return openHelp(data.help,data.helpBrief!==undefined);
+  if(data.help!==undefined)return openHelp(data.help,data.helpBrief!==undefined,null,null,null,null,button);
   if(data.filterId!==undefined){
     const id=data.filterId;
     filterFocus=id;
-    pickedFilters=!id?[]:pickedFilters.includes(id)?pickedFilters.filter(value=>value!==id):[...pickedFilters,id];
+    const affected=button.hasAttribute('data-filter-direct')?[id]:filterFamily(id);
+    const remove=affected.every(value=>pickedFilters.includes(value));
+    pickedFilters=!id?[]:remove?pickedFilters.filter(value=>!affected.includes(value)):[...new Set([...pickedFilters,...affected])];
     for(const choice of host.querySelectorAll('[data-filter-id]')){
-      const selected=choice.dataset.filterId?pickedFilters.includes(choice.dataset.filterId):!pickedFilters.length;
+      const selected=filterState(choice.dataset.filterId,choice.hasAttribute('data-filter-direct'));
       choice.setAttribute('aria-pressed',String(selected));
     }
     return focusVisibleChoice(button);
@@ -751,7 +791,7 @@ host.addEventListener('click',event=>{
     focusVisibleChoice(button);
     return;
   }
-  if(data.category){pendingCategory=data.category;categoryScroll=host.querySelector('[data-category-results]').scrollTop;return render();}
+  if(data.category){pendingCategory=data.category;return selectedCategory(data.category);}
   if(data.parent){
     categoryForm.parentId=data.parent;
     render();
@@ -761,7 +801,12 @@ host.addEventListener('click',event=>{
   if(data.date){
     pendingDate=data.date;dateFocus=data.date;return render();
   }
-  if(data.account!==undefined&&route==='account'){accountChoice=data.account||null;accountFocus=data.account;return render();}
+  if(data.account!==undefined&&route==='account'){
+    const id=data.account||null;
+    if(id&&!doc().accounts.some(a=>a.id===id&&!a.archived&&(draft.kind!=='income'||a.financeType!=='credit')))return;
+    accountChoice=id;accountFocus=data.account;
+    return selectedAccountWarning().shortfall?render():chooseAccount(id);
+  }
   if(data.operation)return selectRecord(data.operation);
 });
 function syncDateDisplay(event){

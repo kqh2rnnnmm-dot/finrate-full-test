@@ -34,15 +34,13 @@ try{
     const button=name=>page.getByRole('button',{name,exact:true});
     const title=name=>page.getByRole('heading',{name,exact:true}).waitFor();
     const back=()=>button('Назад').click();
-    const nextCategory=page.locator('[data-action=category-next]');
-    async function checkCategoryButtonLayer(disabled) {
-      assert.equal(await nextCategory.isDisabled(),disabled);
-      const layers=await nextCategory.evaluate(el=>({
-        button:Number(getComputedStyle(el).zIndex),
-        fade:Number(getComputedStyle(el.parentElement,'::after').zIndex),
-      }));
-      assert.ok(layers.button>layers.fade,'Category Next must sit above the bottom blur: '+JSON.stringify(layers));
+    async function dismissHelp() {
+      await button('Понятно').click();
+      await page.locator('.fu-help-dialog[open]').waitFor({state:'hidden'});
     }
+    const edge=async locator=>{const box=await locator.boundingBox();return box.y+box.height;};
+    const center=async locator=>{const box=await locator.boundingBox();return box.y+box.height/2;};
+    const headerLine=()=>Promise.all([center(page.locator('.fr-title')),center(button('Назад'))]);
     async function geometry() {
       const overflow=await page.locator('.fr-screen').evaluate(el=>({
         x:el.scrollWidth-el.clientWidth,
@@ -60,6 +58,7 @@ try{
     await back();
     assert.equal(await page.locator('details[open]').getAttribute('data-menu-group'),'Учёт');
     await button('Закрыть меню').click();
+    const islandBottom=await edge(page.locator('.fr-bottom-nav'));
 
     if(mode==='dark'){
       const knob=await page.locator('.fr-entry-grip').boundingBox();
@@ -67,7 +66,11 @@ try{
       await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x,y-106,{steps:10});await page.mouse.up();
     }else await page.locator('[data-entry=expense]').tap();
     await title('Расход');
-    assert.equal(await button('Другие категории').isDisabled(),true);
+    await dismissHelp();
+    const otherCategories=button('Другие категории');
+    assert.equal(await otherCategories.isDisabled(),true);
+    assert.ok(Math.abs(await edge(otherCategories)-islandBottom)<1);
+    assert.ok((await otherCategories.boundingBox()).height>=54);
     const quickGroups=page.locator('.fr-quick-category-row');
     const quickFood=quickGroups.getByRole('button',{name:'Продукты',exact:true});
     const foodColor=()=>quickFood.evaluate(el=>getComputedStyle(el).backgroundColor);
@@ -94,31 +97,29 @@ try{
     }
     await page.setViewportSize({width,height});
     for(const key of ['1','2','Запятая','5'])await button(key).click();
-    assert.equal(await foodColor(),mode==='dark'?'rgb(36, 62, 93)':'rgb(229, 239, 252)');
+    assert.equal(await foodColor(),mode==='dark'?'rgb(41, 44, 51)':'rgb(255, 255, 255)');
+    const amountHeader=await headerLine();
     await button('Другие категории').click();
     await title('Категория');
-    await checkCategoryButtonLayer(true);
+    await dismissHelp();
+    assert.deepEqual(await headerLine(),amountHeader);
     const categories=page.locator('[data-category-results]');
     await categories.evaluate(list=>{list.scrollTop=list.scrollHeight;});
-    await checkCategoryButtonLayer(true);
     await page.getByRole('searchbox').fill('супермаркет');
     await button('Супермаркеты').click();
-    await checkCategoryButtonLayer(false);
-    await nextCategory.click();
-    await button('Понятно').click();
+    await dismissHelp();
     assert.equal(await button('Выбрать категорию').innerText(),'Продукты → Супермаркеты');
     await button('Выбрать категорию').click();
     const selectedStore=page.locator('[data-category][aria-pressed=true]');
     assert.equal(await selectedStore.textContent(),'Супермаркеты');
     assert.equal(await selectedStore.evaluate(el=>document.activeElement===el),true);
-    await nextCategory.click();
+    await selectedStore.click();
     await button('Изменить дату').click();
     await button('Сегодня').click();
     await page.locator('[data-action=date-next]').click();
     await button('Выбрать счёт операции').click();
     await title('Счёт');
     await page.locator('[data-account=card]').click();
-    await page.locator('[data-action=account-next]').click();
     await title('Расход');
     await geometry();
     await page.screenshot({path:'/tmp/finrate-restart-review-'+width+'.png'});
@@ -134,13 +135,16 @@ try{
       await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x,y+106,{steps:10});await page.mouse.up();
     }else await page.locator('[data-entry=income]').tap();
     await page.locator('[data-screen=amount]').or(button('Другой доход')).waitFor();
-    if(await button('Другой доход').isVisible())await button('Другой доход').click();
+    if(await button('Другой доход').isVisible()){
+      await dismissHelp();
+      await button('Другой доход').click();
+    }
     await title('Доход');
+    await dismissHelp();
     await page.keyboard.type('500');
     await button('Аванс').click();
     await button('Выбрать счёт операции').click();
     await page.locator('[data-account=cash]').click();
-    await page.locator('[data-action=account-next]').click();
     await button('Изменить сумму').click();
     await button('Удалить цифру').click();
     await button('Далее').click();
@@ -182,6 +186,20 @@ try{
     await button('Отменить операцию').click();
     await title('Операции');
     assert.match(await page.locator('[data-operation]').innerText(),/отменена/);
+    await page.getByRole('searchbox').fill('');
+    await button('Фильтры').click();
+    await button('Все категории').click();
+    await button('Подкатегории: Продукты').click();
+    await button('Продукты').click();
+    const filterChild=button('Супермаркеты');
+    assert.equal(await filterChild.getAttribute('aria-pressed'),'true');
+    await filterChild.click();
+    assert.equal(await button('Продукты').getAttribute('aria-pressed'),'mixed');
+    await button('ОК').click();
+    await button('Показать').click();
+    await page.getByRole('button',{name:'Фильтры, выбрано 1',exact:true}).click();
+    await button('Сбросить').click();
+    await button('Показать').click();
     await button('Главная').click();
     await button('Результат месяца').click();
     assert.match(await page.locator('.fr-home-number').innerText(),/50/);
@@ -209,7 +227,7 @@ try{
     assert.equal(marker.left,0);
     assert.equal(marker.height,20);
     assert.ok(Math.abs(marker.spentWidth-marker.width/2)<1);
-    assert.equal(marker.color,mode==='dark'?'rgb(243, 116, 124)':'rgb(191, 66, 76)');
+    assert.equal(marker.color,mode==='dark'?'rgb(243, 167, 177)':'rgb(164, 62, 71)');
     await page.locator('[data-test-meter]').evaluate(el=>el.remove());
     await page.locator('[data-action=month-result-info]').click();
     await page.getByRole('dialog').waitFor();
@@ -221,16 +239,13 @@ try{
     await button('Другие категории').click();
     await page.getByRole('searchbox').fill('супермаркет');
     await button('Супермаркеты').click();
-    await nextCategory.click();
     await button('Выбрать счёт операции').click();
-    const accountNext=page.locator('[data-action=account-next]');
-    assert.equal(await accountNext.isEnabled(),true);
     await page.locator('[data-account=spare]').tap();
-    assert.equal(await accountNext.isDisabled(),true);
+    await title('Счёт');
     await button('Сделать перевод').click();
     await title('Откуда');
+    await dismissHelp();
     await page.locator('[data-section-action=transfer-pick][data-id=card]').click();
-    await page.locator('[data-section-action=transfer-picker-next]').click();
     const destination=page.locator('[data-section-action=transfer-target]');
     assert.equal(await destination.isDisabled(),true);
     assert.match(await destination.innerText(),/Запасная карта/);
@@ -239,7 +254,7 @@ try{
     await button('Перевести').click();
     await title('Счёт');
     assert.equal(await page.locator('[data-account=spare]').getAttribute('aria-pressed'),'true');
-    await accountNext.click();
+    await page.locator('[data-account=spare]').click();
     await button('Сохранить').click();
     await button('Сводка').waitFor();
 
@@ -254,12 +269,11 @@ try{
     const selectedQuick=quickGroups.locator('button[aria-pressed=true]');
     assert.equal(await selectedQuick.textContent(),'Супермаркеты');
     assert.equal(await selectedQuick.evaluate(el=>getComputedStyle(el).backgroundColor),
-      mode==='dark'?'rgb(133, 185, 255)':'rgb(8, 103, 212)');
+      mode==='dark'?'rgb(36, 62, 93)':'rgb(229, 239, 252)');
     await button('Другие категории').click();
     const parent=button('Подкатегории: Продукты');
     if(await parent.getAttribute('aria-expanded')==='false')await parent.click();
     await button('Без подкатегории').click();
-    await nextCategory.click();
     assert.equal(await button('Выбрать категорию').innerText(),'Продукты');
 
     assert.deepEqual(errors,[]);

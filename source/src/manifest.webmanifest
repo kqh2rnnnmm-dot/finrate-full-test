@@ -6,6 +6,7 @@
   "scope": "./",
   "lang": "ru",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#f2f2f5",
   "theme_color": "#f2f2f5",
   "icons": [
