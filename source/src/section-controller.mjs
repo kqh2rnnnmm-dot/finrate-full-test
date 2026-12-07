@@ -2017,11 +2017,14 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
     const space=amount.clientWidth;
     if(space&&amount.scrollWidth>space)amount.style.fontSize=Math.floor(size*(space-1)/amount.scrollWidth*10)/10+'px';
   }
-  new ResizeObserver(()=>{
+  function layoutViewport() {
     fitSummaryMoney();
     host.querySelectorAll('.fu-money-field,.fr-amount-display output').forEach(fitEntryMoney);
     layoutCategoryIsland(host.querySelector('.fr-category-carousel'));
     fitAccountContent();
+  }
+  new ResizeObserver(()=>{
+    if(!document.documentElement.hasAttribute('data-fr-rotating'))layoutViewport();
   }).observe(host);
 
   let hold;
@@ -2177,6 +2180,7 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
     newAccount,
     busy:()=>busy,
     dirty:()=>stack.some(dirty),
+    layoutViewport,
     layoutAccountPanel() {
       const popover=host.querySelector('.fr-account-popover');
       if(!popover)return;
