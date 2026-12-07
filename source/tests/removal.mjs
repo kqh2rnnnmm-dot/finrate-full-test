@@ -35,6 +35,12 @@ try{
     const section=(name,id)=>page.locator('[data-section-action="'+name+'"]'+(id?'[data-id="'+id+'"]':''));
     const row=id=>page.locator('[data-operation="'+id+'"]');
     const back=()=>button('Назад').click();
+    const surface=control=>control.evaluate(el=>{
+      const style=getComputedStyle(el);
+      return {fill:style.backgroundColor,shadow:style.boxShadow};
+    });
+    const menuSurface=await surface(button('Открыть меню'));
+    assert.deepEqual(menuSurface,{fill:colorScheme==='dark'?'rgb(41, 44, 51)':'rgb(255, 255, 255)',shadow:'none'});
     const palette=colorScheme==='dark'?['rgb(243, 167, 177)','rgb(60, 41, 49)']:['rgb(164, 62, 71)','rgb(248, 233, 237)'];
     const colors=control=>control.evaluate(el=>{
       const style=getComputedStyle(el);
@@ -57,6 +63,9 @@ try{
     }
     async function deleteFromAccount(id,expected){
       await section('account',id).click();
+      assert.deepEqual(await surface(section('account-panel-actions')),menuSurface);
+      assert.equal((await surface(section('account-panel-more'))).fill,
+        colorScheme==='dark'?'rgb(65, 78, 97)':'rgb(217, 225, 236)');
       await section('account-panel-actions').click();
       await expectDeleteColors(section('account-delete'));
       await section('account-delete').click();
@@ -134,6 +143,7 @@ try{
 
     await menu('Учёт','Категории');
     await section('category','home').click();
+    assert.deepEqual(await surface(section('category-detail-more')),menuSurface);
     await section('category-view','home-0').click();
     await section('category-detail-more').click();
     await expectDeleteColors(section('category-delete','home-0'));

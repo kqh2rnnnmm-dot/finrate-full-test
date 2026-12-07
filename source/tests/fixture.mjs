@@ -115,7 +115,7 @@ try{
     seed(d);
   });
   const d=ledger.document();
-  document.body.textContent=JSON.stringify({
+  document.body.textContent=JSON.stringify(mode==='inspect-full'?d:{
     datasetId:d.datasetId,revision:d.revision,accounts:d.accounts,categories:d.categories,operations:d.operations,events:d.events,
     balances:ledger.fact().balances,rates:d.monthBudget?.rates||[],
     budgetSettings:d.monthBudget?{step:d.monthBudget.step,excludeSavings:d.monthBudget.excludeSavings}:null,

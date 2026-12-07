@@ -291,7 +291,8 @@ try{
     await live.goto(url);
     await ready(live);
     assert.equal(await root(live).getAttribute('data-release'),'0.2.0-test.'+previousVersion);
-    const liveBefore=await fixture(live,url);
+    const inspectMode=previousVersion===23?'inspect-full':'inspect';
+    const liveBefore=await fixture(live,url,inspectMode);
     await live.goto(url);
     served='A';
     await update(live);
@@ -299,7 +300,7 @@ try{
     await button(live,'Обновить').click();
     await live.getByText('Обновлено до '+A.release+' · '+A.id.slice(0,8),{exact:true}).waitFor();
     await coherent(live,A);
-    assert.deepEqual(await fixture(live,url),liveBefore);
+    assert.deepEqual(await fixture(live,url,inspectMode),liveBefore);
     await live.goto(url);
     await ready(live);
     await liveContext.setOffline(true);
@@ -307,6 +308,10 @@ try{
     await coherent(live,A);
     await button(live,'План').click();
     await live.getByRole('heading',{name:'План',exact:true}).waitFor();
+    if(previousVersion===23){
+      await liveContext.setOffline(false);
+      assert.deepEqual(await fixture(live,url,inspectMode),liveBefore);
+    }
     await liveContext.close();
     console.log('PASS test.'+previousVersion+' upgrade: application data unchanged and new interface opens offline');
   }

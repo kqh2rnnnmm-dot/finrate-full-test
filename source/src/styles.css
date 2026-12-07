@@ -2000,7 +2000,6 @@ html {background:var(--fr-mobile-theme)}
 #finrate .fr-category-views .fr-selection-choice[aria-pressed=true] {background:var(--palette-11)}
 #finrate .fr-category-views {margin-top:12px}
 #finrate .fr-category-views .fr-selection-choice {min-height:44px}
-#finrate .fr-header-more {background:var(--fr-more-fill)}
 #finrate .fr-payment-tab-island .fr-section-tabs {
   --fr-tab-font-size:clamp(12px,3.7vw,15px);
 }

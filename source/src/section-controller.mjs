@@ -1292,7 +1292,7 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
     </section>`:'';
     const operations=categoryOperations(d,category,s.month);
     const menuAction=fromSummary?'summary-category-more':'category-detail-more';
-    const side=root.deletedAt?'':`<button type="button" class="fr-category-new fr-header-more" data-section-action="${menuAction}"
+    const side=root.deletedAt?'':`<button type="button" class="fr-category-new" data-section-action="${menuAction}"
       aria-label="Действия с категорией" aria-haspopup="dialog">${icon('ellipsis')}</button>`;
     return list(root.name,figures+share+choices+
       `<section class="fr-category-records"><h2 class="fr-section-title">${category.type==='expense'?'Расходы':'Поступления'}</h2>
