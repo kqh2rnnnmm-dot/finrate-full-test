@@ -12,7 +12,7 @@ const known=(object,keys)=>Object.keys(object||{}).every(k=>keys.has(k));
 export function assertResetMode(mode){if(!Object.hasOwn(RESET_MODES,mode))fail('FORMAT');}
 export function assertResetSupported(d,mode){
  assertResetMode(mode);if(mode==='all')return;
- if(!known(d,rootKeys)||!known(d.settings,settingKeys)||d.categories.some(c=>!known(c,new Set(['id','name','type','parentId','archived','mergedInto'])))||d.settings.homeTiles.some(t=>!known(t,new Set(['metric','accountId','creditMetric','goalId']))))fail('RESET_UNSUPPORTED');
+ if(!known(d,rootKeys)||!known(d.settings,settingKeys)||d.categories.some(c=>!known(c,new Set(['id','name','type','parentId','archived','mergedInto','deletedAt'])))||d.settings.homeTiles.some(t=>!known(t,new Set(['metric','accountId','creditMetric','goalId']))))fail('RESET_UNSUPPORTED');
 }
 export function resetSummary(d,mode,safety,entry){
  assertResetSupported(d,mode);
@@ -38,7 +38,7 @@ export function clearedFirstUse(d,options){
  const n=clearedDocument(d,'financial');
  if(!options.categories)n.categories=[];
  if(options.accounts){
-  n.accounts=copy(d.accounts);
+  n.accounts=copy(d.accounts.filter(a=>!a.deletedAt));
   for(const account of n.accounts){
    account.opening=0;
    if(account.credit){
@@ -50,20 +50,20 @@ export function clearedFirstUse(d,options){
   if(n.monthBudget&&d.monthBudget.primaryAccountId)n.monthBudget.primaryAccountId=d.monthBudget.primaryAccountId;
  }
  const detach=row=>{
-  if(!options.accounts)row.accountId=null;
+  if(!options.accounts||row.accountId&&!n.accounts.some(a=>a.id===row.accountId))row.accountId=null;
   if(!options.categories)row.categoryId=null;
   return row;
  };
  if(options.plans&&d.planning){
-  n.planning.incomes=copy(d.planning.incomes);
+  n.planning.incomes=copy(d.planning.incomes.filter(plan=>!plan.deletedAt));
   for(const plan of n.planning.incomes){detach(plan);plan.schedules?.forEach(detach);}
  }
  const paymentNames=d.payments?.names||[];
  if(options.payments==='keep'&&d.payments){
-  n.payments={version:1,plans:copy(d.payments.plans),occurrences:[],links:[],names:copy(paymentNames)};
+  n.payments={version:1,plans:copy(d.payments.plans.filter(plan=>!plan.deletedAt)),occurrences:[],links:[],names:copy(paymentNames)};
   for(const plan of n.payments.plans){delete plan.history;plan.versions.forEach(detach);}
  }else if(options.payments==='names'){
-  const names=[...new Set([...paymentNames,...(d.payments?.plans||[]).map(p=>p.versions.at(-1).name)])];
+  const names=[...new Set([...paymentNames,...(d.payments?.plans||[]).filter(p=>!p.deletedAt).map(p=>p.versions.at(-1).name)])];
   n.payments={version:1,plans:[],occurrences:[],links:[],names};
  }
  return validateDocument(n);

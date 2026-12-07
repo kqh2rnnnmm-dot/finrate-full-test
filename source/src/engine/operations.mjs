@@ -50,9 +50,9 @@ export function saveOperation(d,input,{editId=null,editBase=null,draftId=null,fe
         const oldFee=n.operations.find(x=>x.referenceId===editId&&x.kind==='expense');if(oldFee)audit(n,oldFee);
         post(n,{...input,id:editId,amount,sequence:old.sequence,creditDueDate:input.creditDueDate||old.creditDueDate});const o=n.operations.at(-1),stage=old.stage||'received',wasImmediate=!old.stage||old.debitDate===old.creditDate;
         Object.assign(o,{stage,debitDate:stage==='waiting'?null:input.date,creditDate:stage==='received'?(wasImmediate?input.date:old.creditDate):null,returnDate:null,feeMode,enteredAmount:input.amount});
-        if(fee){if(oldFee)n.operations=n.operations.filter(x=>x.id!==oldFee.id);post(n,{id:oldFee?.id||editId+'-fee',kind:'expense',date:input.date,accountId:input.accountId,amount:fee,allocations:[{categoryId:feeCategoryId,amount:fee}],referenceId:editId,note:'Комиссия перевода',creditDueDate:input.creditDueDate});n.operations.at(-1).pending=stage==='waiting';}
+        if(fee){if(oldFee)n.operations=n.operations.filter(x=>x.id!==oldFee.id);post(n,{id:oldFee?.id||editId+'-fee',kind:'expense',date:input.date,accountId:input.accountId,amount:fee,allocations:[{categoryId:feeCategoryId,amount:fee}],referenceId:editId,note:'Комиссия перевода',creditDueDate:input.creditDueDate},{previous:oldFee});n.operations.at(-1).pending=stage==='waiting';}
         else if(oldFee){oldFee.cancelled=true;oldFee.pending=false;}
-      }else post(n,{...input,id:editId,sequence:old.sequence,creditDueDate:input.creditDueDate??old.creditDueDate});
+      }else post(n,{...input,id:editId,sequence:old.sequence,creditDueDate:input.creditDueDate??old.creditDueDate},{previous:old});
     }else if(input.kind==='transfer'){
       if(!Number.isSafeInteger(fee)||fee<0||!['extra','inside'].includes(feeMode))fail('AMOUNT');
       const amount=feeMode==='inside'?input.amount-fee:input.amount;if(amount<=0)fail('AMOUNT');

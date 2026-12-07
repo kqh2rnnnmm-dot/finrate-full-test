@@ -13,7 +13,7 @@ const same=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
 function name(type,row){return type==='operation'?(row.note?.trim().slice(0,100)||kindName[row.kind]||'Операция'):type==='draft'?'Черновик · '+(row.form?.limitAction?'Лимит':kindName[row.form?.kind]||'Операция'):row.name;}
 export function describeAction(action){return ({'category.merge':'Объединение категорий','category.undo':'Восстановлена классификация','account.reconcile':'Сверен остаток счёта','account.opening':'Изменён начальный остаток','transfer.debit':'Подтверждено списание','transfer.credit':'Подтверждено зачисление','transfer.return':'Перевод возвращён','home.configure':'Изменены блоки Главной','settings.save':'Настройки изменены','setup':'Начало работы'})[action]||({limits:'Изменены лимиты',goal:'Изменена цель',reserve:'Изменён резерв',debt:'Изменён долг',account:'Изменён счёт',accounts:'Изменён счёт',category:'Изменена категория',categories:'Изменена категория',operation:'Изменена операция',draft:'Изменён черновик',settings:'Изменены настройки',home:'Изменена Главная',transfer:'Изменён перевод'})[String(action).split('.')[0]]||'Изменены данные';}
 function itemAction(type,before,after){const noun=type==='operation'?(kindName[(after||before).kind]||'Операция'):type==='account'?'Счёт':type==='category'?'Категория':'Черновик';
- if(!after)return 'Удалён черновик';if(!before)return noun+' · создание';if(before.archived!==after.archived)return noun+(after.archived?' · в архиве':' · восстановление');if(before.cancelled!==after.cancelled)return noun+' · отмена';return noun+' · изменение';}
+ if(!after)return 'Удалён черновик';if(!before)return noun+' · создание';if(!before.deletedAt&&after.deletedAt)return noun+' · удаление';if(before.archived!==after.archived)return noun+(after.archived?' · в архиве':' · восстановление');if(before.cancelled!==after.cancelled)return noun+' · отмена';return noun+' · изменение';}
 function display(d,type,key,value){if(['planSchedule','planPauses'].includes(key))return JSON.stringify(value??null);if(value===undefined||value===null||value==='')return null;
  if(['accountId','toAccountId','refundToAccountId'].includes(key))return d.accounts.find(x=>x.id===value)?.name||'Недоступный счёт';
  if(['parentId','mergedInto','categoryId','subcategoryId'].includes(key)){const c=d.categories.find(x=>x.id===value);return c?(c.parentId?(d.categories.find(x=>x.id===c.parentId)?.name||'')+' · ':'')+c.name:'Без категории';}
@@ -30,7 +30,8 @@ export function captureActivity(before,after,action){const items=[],counts={};
   const prior=new Map((before[collection]||[]).map(x=>[x.id,x])),next=new Map((after[collection]||[]).map(x=>[x.id,x]));
   for(const id of new Set([...prior.keys(),...next.keys()])){const old=prior.get(id),row=next.get(id),a=type==='draft'?old?.form:old,b=type==='draft'?row?.form:row;
    const changes=fields[type].filter(k=>!same(a?.[k],b?.[k])).map(key=>({key,before:display(before,type,key,a?.[key]),after:display(after,type,key,b?.[key])}));
-   if(changes.length||!old||!row)add({type,id,title:name(type,row||old),action:itemAction(type,a,b),deleted:!row,changes});
+   const deleted=!row||(!old?.deletedAt&&!!row?.deletedAt);
+   if(changes.length||!old||deleted)add({type,id,title:name(type,row||old),action:itemAction(type,a,b),deleted,changes});
   }
  }
  // P3 uses the same encrypted activity stream. Virtual events never become cash postings.

@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {newDocument,addAccount,addCategory,totals,validateDocument} from '../src/engine/model.mjs';
+import {newDocument,addAccount,addCategory,archive,copy,totals,validateDocument} from '../src/engine/model.mjs';
 import {saveOperation,cancelOperation,migrateDocument} from '../src/engine/operations.mjs';
 import {creditSummary} from '../src/engine/credit.mjs';
 import * as budget from '../src/engine/month-budget.mjs';
 import * as incomes from '../src/engine/planning.mjs';
 import * as payments from '../src/engine/scheduled-payments.mjs';
+import {deleteAccount,deleteCategory,restoreAccount} from '../src/engine/block02.mjs';
+import {createReserve,reserve} from '../src/engine/goals.mjs';
+import {clearedFirstUse} from '../src/engine/reset-policy.mjs';
 
 function setup() {
   const d=newDocument();
@@ -23,6 +26,99 @@ function edit(d,id,input,save=saveOperation) {
   const editBase=JSON.stringify(d.operations.find(o=>o.id===id));
   return save(d,input,{editId:id,editBase});
 }
+
+test('Removing accounts preserves each posting and clears only live account selections',()=>{
+  const d=setup(), day='2026-11-18';
+  addAccount(d,{id:'archive',name:'Архив'});
+  archive(d,'accounts','archive');
+  addAccount(d,{id:'credit',name:'Проверочная кредитка',financeType:'credit',
+    credit:{limit:100000,grace:{mode:'days',days:30}}});
+  saveOperation(d,fact('purchase','expense',15000,'food',day,'credit'));
+  saveOperation(d,{id:'repay',kind:'transfer',date:day,accountId:'bank',toAccountId:'credit',amount:5000});
+  saveOperation(d,{id:'move',kind:'transfer',date:day,accountId:'bank',toAccountId:'cash',amount:9000},{fee:300,feeCategoryId:'food'});
+  saveOperation(d,fact('earlier','expense',10000,'food',day));
+  saveOperation(d,{...fact('refund','refund',2000,'food',day),referenceId:'earlier'});
+  budget.setPrimaryAccount(d,'bank');
+  d.settings.homeTiles=[{metric:'credit',creditMetric:'due',accountId:'credit'},{metric:'account',accountId:'bank'}];
+  createReserve(d,{id:'reserve',accountId:'bank',name:'Резерв',amount:5000},day);
+  incomes.saveIncome(d,{id:'salary',name:'План',amount:90000,start:day,repeat:'monthly',accountId:'bank',categoryId:'salary'});
+  payments.savePaymentPlan(d,{id:'rent',name:'Аренда',start:day,repeat:'monthly',method:'manual',amountMode:'fixed',amount:30000,accountId:'bank',categoryId:'housing'},day);
+  const original=copy(d.operations), balances=copy(totals(d).balances), flows=totals(d);
+  assert.equal(deleteAccount(d,'archive',day),true);
+  assert.throws(()=>restoreAccount(d,'archive'),{code:'NOT_FOUND'});
+  assert.equal(deleteAccount(d,'bank',day),true);
+  assert.equal(deleteAccount(d,'bank',day),false);
+  assert.equal(budget.primaryAccount(d).id,'cash');
+  assert.equal(reserve(d,'reserve',day).remaining,0);
+  assert.equal(reserve(d,'reserve',day).archived,true);
+  assert.equal(incomes.incomeOccurrences(d,day,day)[0].accountId,null);
+  assert.equal(payments.paymentOccurrence(d,'rent:'+day).accountId,null);
+  assert.deepEqual(totals(d).balances,balances);
+  assert.equal(totals(d).total,9000);
+  assert.equal(creditSummary(d,'credit',day).debt,10000);
+  assert.equal(deleteAccount(d,'credit',day),true);
+  assert.equal(incomes.forecast(d,day,'all').obligations.some(o=>o.id.startsWith('credit:')),false);
+  assert.equal(deleteAccount(d,'cash',day),true);
+  assert.equal(budget.primaryAccount(d),undefined);
+  assert.equal(totals(d).total,0);
+  assert.equal(totals(d).expense,flows.expense);
+  assert.deepEqual(d.operations,original);
+  assert.throws(()=>saveOperation(d,fact('bad','expense',100,'food',day)),{code:'ACCOUNT'});
+  addAccount(d,{id:'new-card',name:'Тестовый безнал'});
+  assert.deepEqual(migrateDocument(d).operations,original);
+  const cleared=clearedFirstUse(d,{accounts:true,categories:true,plans:true,payments:'keep'});
+  assert.deepEqual(cleared.accounts.map(a=>a.id),['new-card']);
+});
+
+test('Deleting a paused payment removes its schedule but keeps full and partial facts',()=>{
+  const d=setup(), day='2026-11-18';
+  payments.savePaymentPlan(d,{id:'rent',name:'Аренда',start:'2026-10-18',repeat:'monthly',method:'manual',amountMode:'fixed',amount:100000,accountId:'bank',categoryId:'housing'},day);
+  payments.confirmPayment(d,'rent:2026-10-18',fact('oct-payment','expense',100000,'housing','2026-10-18'),day,{final:true});
+  payments.confirmPayment(d,'rent:'+day,fact('nov-payment','expense',20000,'housing',day),day,{final:false});
+  createReserve(d,{id:'rent-reserve',name:'На аренду',accountId:'bank',obligation:{type:'payment',id:'rent:'+day},amount:10000},day);
+  payments.setPaymentPaused(d,'rent',true,day);
+  const original=copy(d.operations), before=totals(d);
+  assert.equal(payments.deletePaymentPlan(d,'rent',day),true);
+  assert.equal(payments.deletePaymentPlan(d,'rent',day),false);
+  assert.deepEqual(payments.paymentPlans(d),[]);
+  assert.deepEqual(payments.paymentDue(d,'2026-11',day),[]);
+  assert.deepEqual(payments.paymentExpenses(d,day,'2027-01-31'),[]);
+  assert.equal(reserve(d,'rent-reserve',day).obligation,null);
+  assert.equal(reserve(d,'rent-reserve',day).remaining,10000);
+  assert.deepEqual(d.operations,original);
+  assert.deepEqual(totals(d),before);
+  assert.deepEqual(payments.paymentHistory(d).map(x=>x.operation.id),['nov-payment','oct-payment']);
+  assert.equal(payments.paymentLinkInfo(d,'oct-payment').occurrence.planDeleted,true);
+  assert.throws(()=>payments.confirmPayment(d,'rent:'+day,fact('unexpected','expense',200,'housing',day),day,{final:true}),{code:'PAYMENT_CHANGED'});
+  d.payments.names=['Удалить','Оставить'];
+  assert.equal(payments.deletePaymentName(d,'Удалить'),true);
+  assert.deepEqual(d.payments.names,['Оставить']);
+  validateDocument(d);
+});
+
+test('Deleting a category keeps its operation labels and releasing a plan keeps receipts',()=>{
+  const d=setup(), day='2026-11-18';
+  addCategory(d,{id:'food-child',parentId:'food',name:'Магазин'});
+  saveOperation(d,fact('purchase','expense',6000,'food-child',day));
+  incomes.saveIncome(d,{id:'salary-plan',name:'Зарплата',amount:50000,start:day,repeat:'monthly',categoryId:'salary'});
+  incomes.confirmPlannedIncome(d,'salary-plan:2026-11',{...fact('receipt','income',20000,'salary',day),today:day},{final:false});
+  budget.saveShares(d,'2026-11',{food:4000,housing:4000});
+  const original=copy(d.operations);
+  assert.equal(deleteCategory(d,'food',day),true);
+  assert.equal(d.categories.find(c=>c.id==='food-child').deletedAt,day);
+  assert.equal(budget.monthlyOverview(d,'2026-11').categories.find(c=>c.id==='food').spent,6000);
+  assert.equal(budget.monthlyOverview(d,'2026-11').categories.find(c=>c.id==='food').bps,0);
+  assert.deepEqual(d.operations,original);
+  assert.throws(()=>saveOperation(d,fact('new','expense',1000,'food-child',day)),{code:'CATEGORY'});
+  edit(d,'purchase',fact('purchase','expense',5000,'food-child',day));
+  addCategory(d,{id:'food-next',name:'Тестовые продукты'});
+  incomes.stopIncomePlan(d,'salary-plan',day);
+  incomes.stopIncomePlan(d,'salary-plan',day,{remove:true});
+  assert.deepEqual(incomes.dueIncomeOccurrences(d,day),[]);
+  assert.equal(d.planning.links.length,1);
+  assert.deepEqual(d.operations.find(o=>o.id==='receipt'),original.find(o=>o.id==='receipt'));
+  validateDocument(d);
+});
 test('Shared shares preserve previous months and use the planned income',()=>{
   const d=setup();
   incomes.saveIncome(d,{id:'salary-plan',name:'Тестовый план',amount:7000000,start:'2026-10-10',repeat:'monthly',accountId:'bank',categoryId:'salary'});

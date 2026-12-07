@@ -14,7 +14,8 @@ export const body = content => `<div class="np-body" data-section-scroll>${conte
 export const empty = text => `<p class="fr-no-operations">${esc(text)}</p>`;
 export const plus = (action,label) => `<button class="fr-category-new" type="button" data-section-action="${action}" aria-label="${esc(label)}">${icon('plus')}</button>`;
 export const calendarIcon = () => icon('calendar');
-export const actionButton = (label,action,id='') => `<button type="button" class="fr-section-secondary" data-section-action="${action}" data-id="${esc(id)}">${esc(label)}</button>`;
+export const actionButton = (label,action,id='',{danger=false,disabled=false}={}) => `<button type="button" class="fr-section-secondary${danger?' fr-section-danger':''}" data-section-action="${action}" data-id="${esc(id)}" ${disabled?'disabled':''}>${esc(label)}</button>`;
+export const deleteButton = (label,action,id='',disabled=false) => actionButton(label,action,id,{danger:true,disabled});
 export const tabs = (items,current) => `<div class="fr-section-tabs">${items.map(([id,label])=>`<button type="button" data-section-action="tab" data-id="${id}" aria-pressed="${id===current}">${esc(label).replaceAll('\n','<br>')}</button>`).join('')}</div>`;
 const option = (value,label,selected,accountType) => `<option value="${esc(value)}" ${accountType?`data-account-type="${esc(accountType)}"`:''} ${String(selected)===String(value)?'selected':''}>${esc(label)}</option>`;
 export function dateFieldText(value,label) {

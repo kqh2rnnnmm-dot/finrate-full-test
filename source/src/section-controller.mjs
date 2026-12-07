@@ -7,7 +7,7 @@ import * as ui from './sections.mjs';
 import {heading, esc, amountText, dateText, recentOperationRows, operationRows, categoryTileButton, categoryTiles, parentCategoryTiles, categoryPicker, categoryRows, accountMark, accountType, accountFieldContents, categoryLabel, keypad, enteredMoney, icon, unsaved, accountChoices, withoutAccount, calendarDays} from './screens.mjs';
 import {addAccount, addCategory, archive, money, rename, uid, fail, postings, addSafe, totals} from './engine/model.mjs';
 import {saveOperation, cancelOperation, localDate, refundRemaining} from './engine/operations.mjs';
-import {reconcileAccount, restoreAccount, categoryAction, setAccountPolicy, transferPreview} from './engine/block02.mjs';
+import {reconcileAccount, restoreAccount, categoryAction, deleteAccount, deleteCategory, setAccountPolicy, transferPreview} from './engine/block02.mjs';
 import {creditSummary, creditLedger, isCredit, setStatement, spendingRoom} from './engine/credit.mjs';
 import * as budget from './engine/month-budget.mjs';
 import * as income from './engine/planning.mjs';
@@ -60,8 +60,9 @@ const percent = value => {
   if (!/^\d{1,3}(\.\d{1,2})?$/.test(plain) || Number(plain)>100) fail('MONTH_PERCENT_TOTAL');
   return Math.round(Number(plain)*100);
 };
-const amountEntry = (id,kind,v,categoryId=v.categoryId) => {
+const amountEntry = (id,kind,v,categoryId=v.categoryId,previous) => {
   const amount = asAmount(v.amount);
+  if(currentCategory(categoryId)?.deletedAt&&!previous?.allocations.some(part=>part.categoryId===categoryId))categoryId=null;
   return {id,kind,amount,date:v.date,accountId:v.accountId,allocations:[{categoryId,amount}]};
 };
 const list = (title,content,side='',top='') => heading(title,'',side)+top+ui.body(content);
@@ -104,8 +105,8 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
   const used = key => {
     const d=doc();
     switch(key){
-      case 'accounts': return d.accounts.length>0;
-      case 'credit': return d.accounts.some(isCredit);
+      case 'accounts': return d.accounts.some(a=>!a.deletedAt);
+      case 'credit': return d.accounts.some(a=>!a.deletedAt&&isCredit(a));
       case 'income-plans': return !!d.planning?.incomes.length;
       case 'payments': return !!d.payments?.plans.length;
       case 'savings': return budget.savings(d).length>0;
@@ -194,7 +195,10 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
       redraw();
     }
   }
-  const confirm = (title,message,submitLabel,action,fn,done) => enter('confirm',{title,message,submitLabel,action,fn,done});
+  const confirm = (title,message,submitLabel,action,fn,done,{danger=false,cancellable=false}={}) =>
+    enter('confirm',{title,message,submitLabel,action,fn,done,danger,cancellable});
+  const removeEntity = (title,message,submitLabel,action,fn,done=()=>{stack.pop();pop();}) =>
+    confirm(title,message,submitLabel,action,fn,done,{danger:true,cancellable:true});
   const monthLabel=month=>new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric',timeZone:'UTC'})
     .format(new Date(month+'-01T00:00:00Z')).replace(/ г\.$/,'');
   const backupPassword={key:'password',label:'Пароль копии',type:'password',maxlength:1024};
@@ -526,7 +530,7 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
         if(!source&&state().page==='distribution-intro'){
           state().month=v.start.slice(0,7);return redraw();
         }
-        if(!source&&!(state().month&&budget.distributionConfigured(doc(),state().month))&&doc().planning.incomes.length===1){
+        if(!source&&!(state().month&&budget.distributionConfigured(doc(),state().month))&&doc().planning.incomes.filter(p=>!p.deletedAt).length===1){
           const yearAhead=String(Number(v.start.slice(0,4))+1)+v.start.slice(4,7);
           const expected=income.incomeOccurrences(doc(),v.start,budget.monthEnd(yearAhead)).find(row=>row.incomeId===id);
           const month=expected?.date.slice(0,7)||v.start.slice(0,7);
@@ -594,14 +598,15 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
       name:last?.name||template,amount:numeric(last?.amount),start:last?.start||last?.date||(state().page==='payment-calendar'?state().days?.[state().month]:null)||date(),repeat:last?.repeat||'once',
       amountMode:last?.amountMode||'fixed',method:last?.method||'manual',accountId:last?.accountId,categoryId:last?.categoryId
     },v=>commit('payment.plan',d=>{
-      const patch = {name:v.name,amount:asAmount(v.amount),amountMode:v.amountMode,method:v.method,accountId:v.accountId,categoryId:v.categoryId||occurrence?.categoryId};
+      const patch = {name:v.name,amount:asAmount(v.amount),amountMode:v.amountMode,method:v.method,
+        accountId:v.accountId||null,categoryId:(occurrence?.paid?occurrence.categoryId:v.categoryId)||null};
       if (!occurrence) return payments.savePaymentPlan(d,{...patch,id,start:v.start,repeat:v.repeat},date());
       const changed = payments.editPaymentOccurrence(d,occurrence.id,patch,date());
       const moved = v.start!==occurrence.date && payments.movePayment(d,occurrence.id,v.start,date());
       return changed || moved;
-    }),{dynamic:'payment-plan'});
+    }),{dynamic:'payment-plan',inside:template?ui.deleteButton('Удалить шаблон','payment-template-delete',template):''});
   }
-  const paymentCanUpdateFuture=(row,total)=>row.amountMode==='fixed'&&total!==row.amount;
+  const paymentCanUpdateFuture=(row,total)=>!row.planDeleted&&row.amountMode==='fixed'&&total!==row.amount;
   const statementPayment=account=>isCredit(account)&&account.credit.grace.mode==='statement';
   function paymentAccountId(preferred){
     const account=currentAccount(preferred);
@@ -614,7 +619,7 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
     return Math.max(0,amount-spendingRoom(before,account.id));
   }
   function paymentEntry(id,values,category,previous){
-    const input=amountEntry(id,'expense',values,category);
+    const input=amountEntry(id,'expense',values,category,previous);
     const account=currentAccount(input.accountId);
     if(!account||account.archived)fail('SELECTION');
     const credit=isCredit(account);
@@ -672,7 +677,7 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
   const operationList = rows => operationRows(doc(),rows);
   const accountOperations=(d,id)=>d.operations.filter(o=>o.accountId===id||o.toAccountId===id||o.refundToAccountId===id);
   const bottom=(left,right='')=>'<div class="fr-action-islands'+(right?' fr-action-pair':'')+'">'+left+right+'</div>';
-  const actionIsland=(label,action,disabled=false)=>'<button class="fr-primary" type="button" data-section-action="'+action+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
+  const actionIsland=(label,action,disabled=false,{danger=false}={})=>'<button class="fr-primary'+(danger?' fr-section-danger':'')+'" type="button" data-section-action="'+action+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
   const moreIsland=(action,expanded)=>'<button type="button" class="fr-more-island" data-section-action="'+action+'" aria-haspopup="dialog" '+
     (expanded===undefined?'':'aria-expanded="'+expanded+'"')+'>Ещё</button>';
   const onlyMore=action=>bottom(moreIsland(action));
@@ -704,11 +709,12 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
     const more=credit?ui.panel(ui.pair('Кредитный лимит',credit.limit)+ui.pair('Общий долг',credit.debt)+ui.pair('Свои деньги на карте',credit.own))+
       history:
       ui.panel(ui.small('Движение за '+monthLabel(todayMonth()))+ui.pair('Поступило',received)+ui.pair('Списано',spent))+history;
-    const actions=a.archived?ui.actionButton('Восстановить счёт','account-restore'):
+    const actions=(a.archived?ui.actionButton('Восстановить счёт','account-restore'):
       (credit?ui.actionButton('Записать покупку','credit-purchase')+ui.actionButton('Условия кредитной карты','credit-settings')+
         ui.actionButton('Долги при настройке','credit-opening')+statement+
         (credit.own?ui.actionButton('Перевести свои деньги','account-transfer'):''):ui.actionButton('Скорректировать остаток','account-reconcile'))+
-      ui.actionButton('Переименовать','account-rename')+ui.actionButton('Архивировать','account-archive');
+      ui.actionButton('Переименовать','account-rename')+ui.actionButton('Архивировать','account-archive'))+
+      ui.deleteButton('Удалить счёт','account-delete');
     const info=credit?'Кредитный лимит за вычетом всего долга. Свои деньги в эту сумму не входят.':'Текущий остаток на счёте с учётом записанных операций.';
     const body=ui.body('<div class="fr-account-total'+(credit?' fr-credit-total':'')+'">'+(credit?ui.small('Можно потратить'):'')+ui.moneyLabel(amount)+
       '<button type="button" class="fr-account-info" data-section-action="account-panel-info" aria-label="О сумме" aria-expanded="'+(s.accountPanel==='info')+'">'+icon('info')+'</button></div>'+
@@ -757,7 +763,7 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
       (row.remaining>0&&row.method==='bank'?ui.actionButton('Результат в банке','payment-bank'):'')+
       (facts.length?`<details class="fr-section-panel fr-record-history"><summary><span>История оплат</span>${icon('down')}</summary>${facts.map(({operation:o})=>
         ui.link(dateText(o.date),'payment-record',o.id,ui.moneyLabel(o.amount)+(o.cancelled?ui.small('Отменена'):''))
-      ).join('')}</details>`:''));
+      ).join('')}</details>`:'')+ui.deleteButton('Удалить платёж','payment-delete',row.planId));
   }
 
   function render() {
@@ -783,7 +789,7 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
           distributed:expected.length>0&&budget.distributionConfigured(d,s.month),
           goals:budget.savings(d).some(g=>!g.closed),hasSavings:budget.savings(d).length>0,
           includeSavings:!budget.budgetPreferences(d).excludeSavings,
-          hasPayments:!!d.payments?.plans.length
+          hasPayments:payments.paymentPlans(d).length>0
         };
         return s.page==='summary-more'?ui.summaryDetails(facts,monthLabel(s.month),options):ui.summary(s.month,facts,options);
       }
@@ -848,7 +854,7 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
       case 'reset-final':
         return list('Подтвердить удаление',ui.panel('<p>'+esc(consequences(s.owner.options))+'</p><p>Это действие необратимо. Для восстановления потребуется подходящая резервная копия.</p>')+
           ui.actionButton('Отмена','back')+(s.error?ui.empty(s.error):''))+
-          bottom(actionIsland('Удалить данные','reset-apply',busy));
+          bottom(actionIsland('Удалить данные','reset-apply',busy,{danger:true}));
       case 'form-categories': return categoryPicker(d,{kind:s.kind,categoryId:s.selection},s.query,s.showCreate,'','form','',expandedCategories());
       case 'form-subcategory-parent':
         return heading('В какую категорию?')+`<div class="fr-payment-actions-list" data-section-scroll>${parentCategoryTiles(
@@ -871,7 +877,7 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
       case 'share-detail': {
         const overview=budget.monthlyOverview(d,s.month);
         s.plan=overview.expected;
-        return ui.shareScreen(s,overview.categories.filter(c=>!s.single||c.id===s.single),s.plan);
+        return ui.shareScreen(s,overview.categories.filter(c=>!c.deletedAt&&(!s.single||c.id===s.single)),s.plan);
       }
       case 'categories': {
         const types=visibleCategoryTypes(d);
@@ -925,11 +931,12 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
       }
       case 'accounts-archive':
       case 'accounts': {
-        if(!d.accounts.length)return intro('accounts','account-new','Добавить счёт');
-        const balances=ledger.fact().balances, active=s.page!=='accounts-archive';
+        const active=s.page!=='accounts-archive', visible=d.accounts.filter(a=>!a.deletedAt);
+        if(active&&!visible.length)return intro('accounts','account-new','Добавить счёт');
+        const balances=ledger.fact().balances;
         const types=[['Безнал',a=>!isCredit(a)&&a.kind!=='cash'],['Наличные',a=>a.kind==='cash'],['Кредитная карта',isCredit]];
         const rows=types.map(([name,match])=>{
-          const accounts=d.accounts.filter(a=>a.archived===!active&&match(a));
+          const accounts=visible.filter(a=>a.archived===!active&&match(a));
           return accounts.length?`<section class="fr-account-section"><h2 class="fr-section-title">${name}</h2>${
             accounts.map(a=>ui.accountCard(a,isCredit(a)?creditSummary(d,a.id,date()).available:balances[a.id],a.id===budget.primaryAccount(d)?.id,isCredit(a)?'Можно потратить':'')).join('')}</section>`:'';
         }).join('');
@@ -1096,7 +1103,8 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
           <div class="fr-income-plan-start"><span>План действует с</span><time datetime="${esc(p.start)}">${dateText(p.start)}</time></div>
           </section>`+
           (p.archived?ui.actionButton('Восстановить','income-restore'):ui.actionButton('Изменить','income-edit')+
-            ui.actionButton('В архив','income-stop'))+(s.error?ui.empty(s.error):''));
+            ui.actionButton('В архив','income-stop'))+
+          ui.deleteButton('Удалить план дохода','income-delete')+(s.error?ui.empty(s.error):''));
       }
       case 'income-occurrence': {
         const r=incomeRow(s.id);
@@ -1125,6 +1133,7 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
         const paused=plan.pauses.some(p=>!p.to);
         return list(latest.name,ui.panel(ui.pair('Запланировано на платёж',latest.amount)+ui.small(payments.PAYMENT_REPEATS[latest.repeat]))+
           ui.actionButton('Изменить','payment-plan-edit')+ui.actionButton(paused?'Возобновить':'Приостановить','payment-pause')+
+          ui.deleteButton('Удалить платёж','payment-delete',plan.id)+
           (s.error?ui.empty(s.error):''));
       }
       case 'batch-review': {
@@ -1149,8 +1158,8 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
         return list('Запись оплаты',ui.datedCard({amount:o.amount,name:r.name,date:o.date,status:o.cancelled?'Отменена':'Оплачено',
           account:currentAccount(o.accountId),accountName:accountName(o.accountId)})+
           ui.historyDisclosure(d,o,s.historyOpen)+
-          (o.cancelled?'':ui.actionButton('Изменить','payment-fact-edit')+
-            (!currentAccount(o.accountId).archived&&refundRemaining(d,o.id).some(part=>part.amount>0)?ui.actionButton('Записать возврат','payment-refund'):'')+
+          (o.cancelled?'':(currentAccount(o.accountId)?.deletedAt?'':ui.actionButton('Изменить','payment-fact-edit'))+
+            (!currentAccount(o.accountId)?.archived&&refundRemaining(d,o.id).some(part=>part.amount>0)?ui.actionButton('Записать возврат','payment-refund'):'')+
             ui.actionButton('Отменить запись оплаты','payment-fact-cancel')));
       }
       case 'form': {
@@ -1163,7 +1172,8 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
       }
       case 'discard': return unsaved('data-section-action','resume','discard');
       case 'confirm':
-        return list(s.title,ui.panel(`<p>${esc(s.message)}</p>`)+ui.actionButton(s.submitLabel,'confirm')+
+        return list(s.title,ui.panel(`<p>${esc(s.message)}</p>`)+ui.actionButton(s.submitLabel,'confirm','',{danger:s.danger,disabled:busy})+
+        (s.cancellable?ui.actionButton('Отмена','back'):'')+
         (s.error?ui.empty(s.error):''));
     }
   }
@@ -1274,7 +1284,7 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
     const hasPlan=totals&&overview.expected>0&&budget.distributionConfigured(d,month);
     const figures=hasPlan?ui.panel(ui.pair('План',totals.plan)+ui.pair('Расход',totals.spent)+ui.budgetBar(totals.plan,totals.spent,totals.funded)):
       fromSummary&&totals?ui.panel(ui.pair('Расход',totals.spent)):'';
-    const share=hasPlan?ui.link('Доля плана',fromSummary?'summary-category-edit':'share',root.id,ui.small(totals.bps/100+'%')):'';
+    const share=hasPlan&&!root.deletedAt?ui.link('Доля плана',fromSummary?'summary-category-edit':'share',root.id,ui.small(totals.bps/100+'%')):'';
     const choices=children.length?`<section class="fr-category-views" aria-label="Подкатегории">
       <h2 class="fr-section-title">Подкатегории</h2>
       ${ui.choice('Все операции категории','category-view','',category===root)}
@@ -1282,7 +1292,7 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
     </section>`:'';
     const operations=categoryOperations(d,category,s.month);
     const menuAction=fromSummary?'summary-category-more':'category-detail-more';
-    const side=`<button type="button" class="fr-category-new fr-header-more" data-section-action="${menuAction}"
+    const side=root.deletedAt?'':`<button type="button" class="fr-category-new" data-section-action="${menuAction}"
       aria-label="Действия с категорией" aria-haspopup="dialog">${icon('ellipsis')}</button>`;
     return list(root.name,figures+share+choices+
       `<section class="fr-category-records"><h2 class="fr-section-title">${category.type==='expense'?'Расходы':'Поступления'}</h2>
@@ -1311,11 +1321,15 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
 
   function renderPayments(s) {
     const d=doc(), from=s.month+'-01', to=budget.monthEnd(s.month);
+    const activePlans=payments.paymentPlans(d);
     const templates=(d.payments?.names||[]).map(name=>ui.link(name,'payment-template',name,ui.small('Настроить заново'))).join('');
-    if(!d.payments?.plans.length&&!templates)return intro('payments',d.accounts.some(a=>!a.archived&&!isCredit(a))?'payment-new':'payment-add-account',d.accounts.some(a=>!a.archived&&!isCredit(a))?'Создать платёж':'Добавить счёт',{detail:d.accounts.some(a=>!a.archived&&!isCredit(a))?'':'Сначала добавьте счёт для оплаты.'});
+    if(!activePlans.length&&!templates){
+      const hasAccount=d.accounts.some(a=>!a.archived&&!isCredit(a));
+      return intro('payments',hasAccount?'payment-new':'payment-add-account',hasAccount?'Создать платёж':'Добавить счёт',{detail:hasAccount?'':'Сначала добавьте счёт для оплаты.'});
+    }
     let content='';
     if (s.tab==='planned') {
-      const plans=(d.payments?.plans||[]).slice().sort((a,b)=>a.versions.at(-1).name.localeCompare(b.versions.at(-1).name,'ru'));
+      const plans=activePlans.sort((a,b)=>a.versions.at(-1).name.localeCompare(b.versions.at(-1).name,'ru'));
       const rows=(paused)=>plans.filter(p=>p.pauses.some(v=>!v.to)===paused).map(p=>{
         const v=p.versions.filter(v=>v.from<=to).at(-1)||p.versions[0];
         return ui.ledgerRow(v.name,'payment-plan',p.id,v.amount,ui.small(dateText(v.start)));
@@ -1325,7 +1339,7 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
     } else if (s.tab==='paid') {
       const groups=new Map();
       for (const {operation:o,occurrence:r} of payments.paymentHistory(d)) {
-        if (o.cancelled||!o.date.startsWith(s.month)) continue;
+        if (r.planDeleted||o.cancelled||!o.date.startsWith(s.month)) continue;
         const group=groups.get(r.id)||{r,sum:0,date:o.date};
         group.sum+=o.amount;
         groups.set(r.id,group);
@@ -1341,7 +1355,7 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
     }
     return `<div class="fr-payment-screen ${s.tab==='planned'?'fr-payment-screen--planned':''}">`+
       heading('Платежи','',ui.plus('payment-new','Новый платёж'))+ui.monthControl(s.month)+
-      ui.body((s.tab==='planned'||!d.payments?.plans.length?templates:'')+(content||(!templates?ui.empty('Платежей пока нет.'):'')))+
+      ui.body((s.tab==='planned'||!activePlans.length?templates:'')+(content||(!templates?ui.empty('Платежей пока нет.'):'')))+
       `<div class="fr-payment-tab-island"><div class="fr-payment-tab-top" role="group" aria-label="План платежей">${ui.tabs([['planned','Запланированные']],s.tab)}
       <button type="button" class="fr-calendar-toggle" data-section-action="payment-calendar"
         aria-label="Календарь платежей">${ui.calendarIcon()}</button></div>
@@ -1552,6 +1566,15 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
         return enter('category-parent',{selection:''});
       }
       case 'category-rename': {const c=currentCategory(id||s.id);return categoryForm(c.parentId,c.type,c);}
+      case 'category-delete': {
+        const c=currentCategory(id);
+        const children=doc().categories.some(child=>child.parentId===id&&!child.deletedAt);
+        const subject=c.parentId?'подкатегорию':'категорию';
+        const message=children?'Категория и её подкатегории будут удалены. Записанные операции сохранятся.':
+          'Записанные операции сохранятся со своими названиями категорий.';
+        return removeEntity('Удалить '+subject+' «'+c.name+'»?',message,'Удалить '+subject,
+          'category.delete',d=>deleteCategory(d,id,date()),c.parentId?()=>{s.childId='';pop();}:undefined);
+      }
       case 'context-operation': {
         const c=currentCategory(s.id);
         return startOperation(c.type,{categoryId:c.id,categoryRoot:c.parentId||c.id});
@@ -1632,6 +1655,17 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
         });
       case 'account-restore': return confirm('Восстановить счёт?', 'Счёт снова будет доступен для операций.', 'Восстановить счёт',
         'account.restore',d=>restoreAccount(d,s.id));
+      case 'account-delete': {
+        const account=currentAccount(s.id);
+        const credit=isCredit(account);
+        const reserved=doc().goals?.reserves.some(r=>r.accountId===account.id&&!r.archived);
+        const message='Счёт исчезнет из списка и архива. Все его операции останутся в истории. '+
+          (credit?'Остаток и долг по карте перестанут учитываться в FinRate. Долг перед банком сохранится.':
+            'Остаток перестанет учитываться в FinRate.')+
+          (reserved?' Резервы на этом счёте будут закрыты.':'');
+        return removeEntity('Удалить счёт «'+account.name+'»?',message,'Удалить счёт',
+          'account.delete',d=>deleteAccount(d,s.id,date()));
+      }
       case 'credit-repay':
         if(!doc().accounts.some(a=>!a.archived&&!isCredit(a)))
           return enter('repay-setup',{id:s.id});
@@ -1724,6 +1758,9 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
       case 'income-stop-keep': case 'income-stop-close':
         return commit('income.archive',d=>income.stopIncomePlan(d,s.id,date(),{closePending:name==='income-stop-close'}));
       case 'income-restore': return commit('income.restore',d=>income.restoreIncomePlan(d,s.id,date()));
+      case 'income-delete': return removeEntity('Удалить план дохода?',
+        'Оставшиеся ожидания закроются. Записанные поступления и остатки счетов сохранятся.',
+        'Удалить план дохода','income.delete',d=>income.stopIncomePlan(d,s.id,date(),{remove:true}));
       case 'income-receipt': return receipt(incomeRow(s.id));
       case 'income-link-list': return enter(name,{id:s.id,month:s.month,remaining:incomeRow(s.id).remaining});
       case 'income-link': return linkIncome(incomeRow(s.id),id);
@@ -1732,6 +1769,9 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
       case 'income-close': return confirm('Больше не ожидаю', 'Оставшаяся сумма ожидания будет закрыта.', 'Закрыть ожидание',
         'income.close',d=>income.closeIncomeOccurrence(d,s.id),pop);
       case 'payment-template': return paymentForm(null,null,id);
+      case 'payment-template-delete': return removeEntity('Удалить шаблон «'+id+'»?',
+        'Название исчезнет из сохранённых шаблонов платежей.',
+        'Удалить шаблон','payment.name-delete',d=>payments.deletePaymentName(d,id));
       case 'payment-new': return paymentForm();
       case 'payment-calendar': return enter(name,{month:s.month,days:{}});
       case 'payment-batch-toggle':
@@ -1744,6 +1784,20 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
       case 'payment-pause': {
         const paused=doc().payments.plans.find(p=>p.id===s.id).pauses.some(p=>!p.to);
         return commit('payment.pause',d=>payments.setPaymentPaused(d,s.id,!paused,date()),redraw);
+      }
+      case 'payment-delete': {
+        const plan=payments.paymentPlans(doc()).find(p=>p.id===id);
+        if(!plan)return;
+        const latest=plan.versions.at(-1);
+        const message=(latest.repeat==='once'?'Платёж исчезнет из списка и календаря.':
+          'Вся серия исчезнет из списка и календаря, будущие платежи по ней прекратятся.')+
+          ' Уже записанные оплаты останутся в «Операциях».';
+        return removeEntity('Удалить платёж «'+latest.name+'»?',message,'Удалить платёж',
+          'payment.delete',d=>payments.deletePaymentPlan(d,id,date()),()=>{
+            const parent=stack.at(-3);
+            if(parent?.page==='payments'){parent.selecting=false;parent.selected=[];}
+            stack.pop();pop();
+          });
       }
       case 'payment-edit': return paymentForm(null,payments.paymentOccurrence(doc(),s.id));
       case 'payment-bank': return form('Результат в банке',[choices('status','Результат',[['failed','Не прошёл'],['unknown','Не знаю']])],{status:'unknown'},
@@ -1816,9 +1870,11 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
   function categoryActions(detail,trigger) {
     const s=state();
     const category=detail?currentCategory(s.childId||s.id):null;
+    const isGoal=category&&doc().monthBudget?.goals.some(goal=>goal.categoryId===category.id);
     return actionSheet(category
       ? ui.actionButton('Переименовать','category-rename',category.id)+
-        (category.parentId?'':ui.actionButton('Добавить подкатегорию','subcategory-new',category.id))
+        (category.parentId?'':ui.actionButton('Добавить подкатегорию','subcategory-new',category.id))+
+        (isGoal?'':ui.deleteButton(category.parentId?'Удалить подкатегорию':'Удалить категорию','category-delete',category.id))
       : ui.actionButton('Добавить категорию','category-type-new')+ui.actionButton('Добавить подкатегорию','category-parent'),
     {trigger});
   }

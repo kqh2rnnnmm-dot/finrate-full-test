@@ -8,7 +8,7 @@ import {chromium} from 'playwright';
 import binary from '@sparticuz/chromium';
 import {scope,serveFixture,fixture} from './fixture-server.mjs';
 
-const oldReleases={legacy:'0097d580584a6456f9ec9453d613bb17a420bbd2',published:'8fd14ef2dd5951069b03022751cf076738da8819',previous:'0a0fd28c7db8f2e50361b34ff4776f5a2d210cc6',test14:'0487f7493bfa057d0923c0b457d551f0019f84cf',test16:'dd315103da45e441441d4a8a041962a862c84fff',test19:'4fa47a49c806fea774ab2673a0344004fb7f40a3',test20:'fcb60ffaa2779cc0cad501a5a3a367007c2ece6e',test21:'1ad1c50a15057526f0087034b740f867681e97ed',test22:'1410b6f3df276814d1f9df35fdb603caf801e8e4'};
+const oldReleases={legacy:'0097d580584a6456f9ec9453d613bb17a420bbd2',published:'8fd14ef2dd5951069b03022751cf076738da8819',previous:'0a0fd28c7db8f2e50361b34ff4776f5a2d210cc6',test14:'0487f7493bfa057d0923c0b457d551f0019f84cf',test16:'dd315103da45e441441d4a8a041962a862c84fff',test19:'4fa47a49c806fea774ab2673a0344004fb7f40a3',test20:'fcb60ffaa2779cc0cad501a5a3a367007c2ece6e',test21:'1ad1c50a15057526f0087034b740f867681e97ed',test22:'1410b6f3df276814d1f9df35fdb603caf801e8e4',test23:'52fc54f52ca874df2303111c3f6ec02d134466ea'};
 const work=await mkdtemp(join(tmpdir(),'finrate-update-'));
 const results=process.env.FINRATE_UPDATE_SCREENSHOTS || 'verification/visual-patch';
 const readBuild=async path=>JSON.parse((await readFile(join(path,'sw.js'),'utf8')).match(/const build = (.*);/)[1]);
@@ -282,7 +282,7 @@ try{
   await upgradeCredit.close();
   console.log('PASS test.14 upgrade: balances, credit limits, debt and own funds are preserved');
 
-  for(const previousVersion of [16,19,20,21,22]){
+  for(const previousVersion of [16,19,20,21,22,23]){
     served='test'+previousVersion;
     const liveContext=await browser.newContext(options);
     const live=await liveContext.newPage();
@@ -291,7 +291,8 @@ try{
     await live.goto(url);
     await ready(live);
     assert.equal(await root(live).getAttribute('data-release'),'0.2.0-test.'+previousVersion);
-    const liveBefore=await fixture(live,url);
+    const inspectMode=previousVersion===23?'inspect-full':'inspect';
+    const liveBefore=await fixture(live,url,inspectMode);
     await live.goto(url);
     served='A';
     await update(live);
@@ -299,7 +300,7 @@ try{
     await button(live,'Обновить').click();
     await live.getByText('Обновлено до '+A.release+' · '+A.id.slice(0,8),{exact:true}).waitFor();
     await coherent(live,A);
-    assert.deepEqual(await fixture(live,url),liveBefore);
+    assert.deepEqual(await fixture(live,url,inspectMode),liveBefore);
     await live.goto(url);
     await ready(live);
     await liveContext.setOffline(true);
@@ -307,6 +308,10 @@ try{
     await coherent(live,A);
     await button(live,'План').click();
     await live.getByRole('heading',{name:'План',exact:true}).waitFor();
+    if(previousVersion===23){
+      await liveContext.setOffline(false);
+      assert.deepEqual(await fixture(live,url,inspectMode),liveBefore);
+    }
     await liveContext.close();
     console.log('PASS test.'+previousVersion+' upgrade: application data unchanged and new interface opens offline');
   }

@@ -217,9 +217,12 @@ function operationsScreen(){
 }
 function filterScreen(){
   const all=['','Все'];
+  const d=doc(),historicalAccounts=new Set(d.operations.flatMap(o=>[o.accountId,o.toAccountId,o.refundToAccountId]));
   const fields=[
     {key:'kind',label:'Тип',options:[all,['expense','Расход'],['income','Доход'],['refund','Возврат'],['transfer','Перевод'],['adjustment','Корректировка']]},
-    {key:'account',label:'Счёт',options:[all,...doc().accounts.map(a=>[a.id,a.name])]},
+    {key:'account',label:'Счёт',options:[all,...d.accounts
+      .filter(a=>!a.deletedAt||historicalAccounts.has(a.id))
+      .map(a=>[a.id,a.deletedAt?a.name+' (удалён)':a.name])]},
     {key:'from',label:'С даты',type:'date',required:false},
     {key:'to',label:'По дату',type:'date',required:false}
   ];
