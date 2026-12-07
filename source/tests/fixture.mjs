@@ -75,6 +75,11 @@ function audit(d) {
   cancelOperation(d,'audit-cancelled');
 }
 
+function removal(d) {
+  visual(d);
+  d.payments.names=['Проверочный шаблон'];
+}
+
 function patch04(d) {
   visual(d);
   const date=localDate();
@@ -104,7 +109,7 @@ function categoryHistory(d) {
 try{
   await ledger.boot();
   const mode=new URLSearchParams(location.search).get('mode');
-  const seed={regression:basic,visual,audit,patch04,categoryHistory}[mode];
+  const seed={regression:basic,visual,audit,removal,patch04,categoryHistory}[mode];
   if(seed)await ledger.mutate('test.fixture',d=>{
     if(d.accounts.length===0&&d.operations.length===0&&d.events.length===0)d.categories=[];
     seed(d);

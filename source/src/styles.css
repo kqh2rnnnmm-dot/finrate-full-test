@@ -649,7 +649,7 @@ html,body{margin:0;min-height:100%;background:var(--palette-1);overscroll-behavi
 #finrate .fr-account-popover:focus{outline:none}
 #finrate .fr-account-popover p{margin:2px;line-height:1.4}
 #finrate .fu-sheet-inner .fr-section-secondary:not([data-dialog-primary]){color:var(--ink);background:var(--panel)}
-#finrate .fr-section-secondary.fr-section-danger,
+#finrate :is(.fr-section-secondary,.fr-primary).fr-section-danger,
 #finrate .fu-sheet-inner .fr-section-secondary.fr-section-danger:not([data-dialog-primary]){
   color:var(--red);background:var(--palette-18);
 }

@@ -28,13 +28,23 @@ try{
     page.on('pageerror',error=>errors.push(error.message));
     page.setDefaultTimeout(6000);
     await page.clock.setFixedTime(new Date('2026-11-25T12:00:00Z'));
-    const before=await fixture(page,url,'visual');
+    const before=await fixture(page,url,'removal');
     await page.goto(url);
     const button=name=>page.getByRole('button',{name,exact:true});
     const title=name=>page.getByRole('heading',{name,exact:true}).waitFor();
     const section=(name,id)=>page.locator('[data-section-action="'+name+'"]'+(id?'[data-id="'+id+'"]':''));
     const row=id=>page.locator('[data-operation="'+id+'"]');
     const back=()=>button('Назад').click();
+    const palette=colorScheme==='dark'?['rgb(243, 167, 177)','rgb(60, 41, 49)']:['rgb(164, 62, 71)','rgb(248, 233, 237)'];
+    const colors=control=>control.evaluate(el=>{
+      const style=getComputedStyle(el);
+      return [style.color,style.backgroundColor];
+    });
+    const expectDeleteColors=async control=>assert.deepEqual(await colors(control),palette);
+    async function expectDeleteConfirmation(){
+      await expectDeleteColors(section('confirm'));
+      assert.notDeepEqual(await colors(button('Отмена')),palette);
+    }
     async function menu(group,label){
       const home=page.locator('[data-screen=home]');
       const drawer=page.locator('[data-screen=menu]');
@@ -48,11 +58,10 @@ try{
     async function deleteFromAccount(id,expected){
       await section('account',id).click();
       await section('account-panel-actions').click();
-      const deleteButton=section('account-delete');
-      const colors=colorScheme==='dark'?'rgb(243, 167, 177)':'rgb(164, 62, 71)';
-      assert.equal(await deleteButton.evaluate(el=>getComputedStyle(el).color),colors);
-      await deleteButton.click();
+      await expectDeleteColors(section('account-delete'));
+      await section('account-delete').click();
       await page.getByText(/Все его операции останутся в истории/).waitFor();
+      await expectDeleteConfirmation();
       if(expected)await page.getByText(expected).waitFor();
     }
 
@@ -70,6 +79,7 @@ try{
     assert.equal(await section('account','sample-credit').count(),0);
     await section('account','spare').click();
     await section('account-panel-actions').click();
+    assert.notDeepEqual(await colors(section('account-archive')),palette);
     await section('account-archive').click();
     await section('confirm').click();
     await title('Запасная карта');
@@ -89,14 +99,28 @@ try{
     await section('tab','planned').click();
     await section('payment-plan','utilities').click();
     await button('Возобновить').waitFor();
+    assert.notDeepEqual(await colors(button('Возобновить')),palette);
+    await expectDeleteColors(section('payment-delete','utilities'));
     await section('payment-delete','utilities').click();
     await page.getByText(/Вся серия исчезнет из списка и календаря/).waitFor();
+    await expectDeleteConfirmation();
     await section('confirm').click();
     await title('Платежи');
     assert.equal(await section('payment-plan','utilities').count(),0);
+    await section('payment-template','Проверочный шаблон').click();
+    const hint=page.locator('dialog[data-help-tip][open]');
+    if(await hint.isVisible())await hint.getByRole('button',{name:'Понятно',exact:true}).click();
+    await expectDeleteColors(section('payment-template-delete','Проверочный шаблон'));
+    await section('payment-template-delete','Проверочный шаблон').click();
+    await expectDeleteConfirmation();
+    await section('confirm').click();
+    await title('Платежи');
+    assert.equal(await section('payment-template','Проверочный шаблон').count(),0);
     await section('tab','paid').click();
     await section('payment-detail','phone:2026-11-18').click();
+    await expectDeleteColors(section('payment-delete','phone'));
     await section('payment-delete','phone').click();
+    await expectDeleteConfirmation();
     await section('confirm').click();
     await title('Платежи');
     assert.equal(await section('payment-detail','phone:2026-11-18').count(),0);
@@ -112,12 +136,16 @@ try{
     await section('category','home').click();
     await section('category-view','home-0').click();
     await section('category-detail-more').click();
+    await expectDeleteColors(section('category-delete','home-0'));
     await section('category-delete','home-0').click();
+    await expectDeleteConfirmation();
     await section('confirm').click();
     await title('Дом и коммунальные услуги');
     assert.equal(await section('category-view','home-0').count(),0);
     await section('category-detail-more').click();
+    await expectDeleteColors(section('category-delete','home'));
     await section('category-delete','home').click();
+    await expectDeleteConfirmation();
     await section('confirm').click();
     await title('Категории');
     assert.equal(await section('category','home').count(),0);
@@ -125,10 +153,20 @@ try{
 
     await menu('Планы и отчёты','Планы доходов');
     await section('income-source','salary-plan').click();
+    await expectDeleteColors(section('income-delete'));
     await section('income-delete').click();
+    await expectDeleteConfirmation();
     await section('confirm').click();
     await title('Планы доходов');
     assert.equal(await section('income-source','salary-plan').count(),0);
+    await back();
+
+    await menu('Настройки и помощь','Управление данными');
+    await section('reset-options').click();
+    await section('reset-all').click();
+    await section('reset-final').click();
+    await expectDeleteColors(section('reset-apply'));
+    await button('Отмена').click();
 
     const after=await fixture(page,url);
     assert.deepEqual(after.operations,before.operations);
