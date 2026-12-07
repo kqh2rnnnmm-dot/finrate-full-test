@@ -38,6 +38,12 @@ export function field({key,label,type='text',options,placeholder=label,required=
       <span aria-hidden="true" ${/\d/.test(String(value??''))?'':'hidden'}>₽</span>
     </label>`;
   }
+  if(type==='integer'){
+    return `<label class="fr-section-field fu-field">
+      <input type="text" inputmode="numeric" pattern="[0-9]+" name="${esc(key)}" value="${esc(value)}"
+        aria-label="${esc(label)}" placeholder="${esc(placeholder)}" ${required?'required':''} autocomplete="off">
+    </label>`;
+  }
   if(type==='income-schedule'){
     return `<div class="fr-section-field"><button type="button" class="fr-field-trigger fu-schedule-trigger"
       data-section-action="income-schedule" aria-haspopup="dialog" aria-expanded="false"><span>${esc(label)}</span>${icon('down')}</button></div>`;

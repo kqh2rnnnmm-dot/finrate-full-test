@@ -1,6 +1,6 @@
 import {closeAnimatedDialog,animatePopover,bindSelectPopovers,focusVisibleChoice,showCategoryActions} from './popovers.mjs';
 import {spendingRoom, isCredit} from './engine/credit.mjs';
-import {editAmount,normalizedAmount,validAmount,fitEntryMoney} from './amount-pad.mjs';
+import {editAmount,normalizedAmount,validAmount,fitEntryMoney,fitFieldPlaceholder} from './amount-pad.mjs';
 import {openHelp,attachHelp} from './first-use-help.mjs';
 import {incomeOccurrences} from './engine/planning.mjs';
 import * as ledger from './ledger.mjs';
@@ -46,38 +46,54 @@ function syncStatusBar(){
   const next='rgb('+r+','+g+','+b+')';
   if(themeColor.content!==next)themeColor.content=next;
 }
-const shadedDialog='dialog:is(.fr-info-dialog,.fu-action-sheet,.fu-help-dialog,.fu-date-dialog)';
+const shadedOverlay='dialog,.fr-account-popover-layer';
 const statusBarObserver=new MutationObserver(records=>{
-  if(records.some(record=>record.type==='attributes'?record.target.matches(shadedDialog):
+  if(records.some(record=>record.type==='attributes'?record.target.matches(shadedOverlay):
     [...record.addedNodes,...record.removedNodes].some(node=>
-      node.nodeType===1&&(node.matches(shadedDialog)||node.querySelector(shadedDialog)))))syncStatusBar();
+      node.nodeType===1&&(node.matches(shadedOverlay)||node.querySelector(shadedOverlay)))))syncStatusBar();
 });
 statusBarObserver.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['open']});
 colorScheme.addEventListener('change',syncStatusBar);
 syncStatusBar();
+
 const rotationNotice=document.querySelector('#fr-orientation-notice');
 const phoneLandscape=matchMedia('(orientation:landscape) and (pointer:coarse) and (max-height:550px)');
-let rotationExit;
+let rotationScroll=null,rotationSettle;
 function syncOrientation(){
-  if(phoneLandscape.matches){
-    rotationExit?.cancel();
-    rotationExit=null;
-    if(!rotationNotice.open)rotationNotice.showModal();
+  // iOS reports the physical angle even if the keyboard changes the viewport ratio.
+  const physicalAngle=typeof navigator.standalone==='boolean'&&typeof window.orientation==='number'
+    ?window.orientation:null;
+  const landscape=phoneLandscape.matches&&(physicalAngle===null||Math.abs(physicalAngle)===90);
+  clearTimeout(rotationSettle);
+  if(landscape){
+    if(rotationScroll!==null)return;
+    rotationScroll=[...host.querySelectorAll('[data-section-scroll],.fr-review-body,.fr-operation-list,.fr-payment-actions-list,.fr-menu-list,.fr-calendar')]
+      .filter(element=>element.scrollTop||element.scrollLeft)
+      .map(element=>[element,element.scrollTop,element.scrollLeft]);
+    if(document.activeElement?.matches('input,textarea,[contenteditable=true]'))document.activeElement.blur();
+    document.documentElement.dataset.frRotating='';
+    root.inert=true;
+    rotationNotice.hidden=false;
     return;
   }
-  if(!rotationNotice.open||rotationExit)return;
-  if(matchMedia('(prefers-reduced-motion: reduce)').matches){rotationNotice.close();return;}
-  rotationExit=rotationNotice.animate([{opacity:1},{opacity:0}],{delay:100,duration:170,easing:'ease-out',fill:'both'});
-  const animation=rotationExit;
-  animation.finished.then(()=>{
-    if(rotationExit!==animation)return;
-    rotationNotice.close();
-    animation.cancel();
-    rotationExit=null;
-  },()=>{});
+  if(rotationScroll===null)return;
+  rotationSettle=setTimeout(()=>{
+    delete document.documentElement.dataset.frRotating;
+    window.scrollTo(0,0);
+    layoutScreen();
+    for(const [element,top,left] of rotationScroll){
+      if(element.isConnected){element.scrollTop=top;element.scrollLeft=left;}
+    }
+    rotationScroll=null;
+    rotationNotice.hidden=true;
+    root.inert=false;
+  },160);
 }
-rotationNotice.addEventListener('cancel',event=>event.preventDefault());
 phoneLandscape.addEventListener('change',syncOrientation);
+window.addEventListener('orientationchange',syncOrientation);
+window.visualViewport?.addEventListener('resize',()=>{
+  if(rotationScroll!==null)syncOrientation();
+});
 const menuButton=root.querySelector('.fr-persistent-menu');
 const updateMenu=bindMenuGlyph(menuButton);
 const parseMonth=date=>{const [year,month]=date.slice(0,7).split('-').map(Number);return new Date(year,month-1,15,12);};
@@ -574,8 +590,12 @@ function layoutScreen(){
   sections.layoutAccountPanel();
   screen.fitQuickCategories(host.querySelector('.fr-quick-categories'));
   host.querySelectorAll('.fu-money-field,.fr-amount-display output,[data-drawer-money]').forEach(fitEntryMoney);
+  host.querySelectorAll('.fu-field input[placeholder]').forEach(fitFieldPlaceholder);
 }
-window.addEventListener('resize',layoutScreen);
+window.addEventListener('resize',()=>{
+  syncOrientation();
+  if(rotationScroll===null)layoutScreen();
+});
 
 function render(){
   const oldDrawer=host.querySelector('[data-plan-drawer]');
