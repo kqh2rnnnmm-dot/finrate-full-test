@@ -26,7 +26,7 @@ const endMonth=date=>dueForMonth(date,0);
 function monthlyDate(month,day){return month+'-'+String(Math.min(day,Number(endMonth(month+'-01').slice(8)))).padStart(2,'0');}
 export function incomeOccurrences(d,from,to){
  const p=d.planning||defaultPlanning(),rows=new Map(p.occurrences.map(x=>[x.id,copy(x)]));
- for(const r of p.incomes.filter(r=>!r.archived||r.recurringVersion===2)){
+ for(const r of p.incomes.filter(r=>!r.deletedAt&&(!r.archived||r.recurringVersion===2))){
   if(r.recurringVersion===2){for(const row of recurringRows(r,from,to)){if(r.stoppedAt&&row.date>=r.stoppedAt)continue;if(!rows.has(row.id))rows.set(row.id,row);}continue;}
   const dates=[];
   if(r.repeat==='once')dates.push(r.start);
@@ -44,17 +44,18 @@ export function unlinkIncome(d, occurrenceId, linkId) {
   if(index<0)return false;
   const row=p.occurrences.find(item=>item.id===occurrenceId);
   p.links.splice(index,1);
-  if(row.status==='closed')row.status='open';
+ if(row.status==='closed'&&!p.incomes.find(plan=>plan.id===row.incomeId)?.deletedAt)row.status='open';
   validatePlanningShape(d);
   return true;
 }
 function confirmIncomeUnsafe(d,id,input){const p=planning(d);if(input.id&&d.operations.some(o=>o.id===input.id)){if(p.links.some(l=>l.operationId===input.id&&l.occurrenceId===id))return false;fail('DUPLICATE');}occurrence(d,id);post(d,{...input,kind:'income'});linkIncome(d,id,d.operations.at(-1).id);return true;}
-export function reconcileIncomeLinks(d,before=null){const p=d.planning;if(!p)return;const current=new Map(d.operations.map(o=>[o.id,o])),prior=new Map((before?.operations||[]).map(o=>[o.id,o])),budgets=new Map();for(const l of p.links){const o=current.get(l.operationId);if(!o)continue;const old=prior.get(o.id);if(actual(old)&&(!actual(o)||o.amount<old.amount)){const row=p.occurrences.find(x=>x.id===l.occurrenceId);if(row?.status==='closed')row.status='open';}const budget=budgets.has(o.id)?budgets.get(o.id):o.amount;l.amount=Math.min(l.amount,budget);budgets.set(o.id,budget-l.amount);}p.links=p.links.filter(l=>l.amount>0);}
+export function reconcileIncomeLinks(d,before=null){const p=d.planning;if(!p)return;const current=new Map(d.operations.map(o=>[o.id,o])),prior=new Map((before?.operations||[]).map(o=>[o.id,o])),budgets=new Map();for(const l of p.links){const o=current.get(l.operationId);if(!o)continue;const old=prior.get(l.operationId);if(actual(old)&&(!actual(o)||o.amount<old.amount)){const row=p.occurrences.find(x=>x.id===l.occurrenceId);if(row?.status==='closed'&&!p.incomes.find(plan=>plan.id===row.incomeId)?.deletedAt)row.status='open';}const budget=budgets.has(o.id)?budgets.get(o.id):o.amount;l.amount=Math.min(l.amount,budget);budgets.set(o.id,budget-l.amount);}p.links=p.links.filter(l=>l.amount>0);}
 
 export function setMode(d,mode){if(!Object.hasOwn(MODES,mode))fail('PLANNING');planning(d).mode=mode;migratePlanningMode(d);}
 export function forecast(d,today,mode=planningMode(d),{expenses=[],reserves=[]}={}){
  if(!Object.hasOwn(MODES,mode)||!validDate(today))fail('PLANNING');const all=mode==='all',n=Number(mode.slice(1))||1,end=all?null:dueForMonth(today,n-1),C=totals(d).total,obligations=[];
- for(const [id,s]of creditLedger(d))for(const [i,l]of s.lots.entries())if(l.amount>0&&(all||l.due&&l.due<=end))obligations.push({id:'credit:'+id+':'+(l.operationId||i),date:l.due||today,amount:l.amount,real:true});
+ const removed=new Set(d.accounts.filter(a=>a.deletedAt).map(a=>a.id));
+ for(const [id,s]of creditLedger(d))if(!removed.has(id))for(const [i,l]of s.lots.entries())if(l.amount>0&&(all||l.due&&l.due<=end))obligations.push({id:'credit:'+id+':'+(l.operationId||i),date:l.due||today,amount:l.amount,real:true});
  for(const e of [...paymentExpenses(d,today,all?today:end),...debtExpenses(d,today,end),...expenses])if((!all||e.real)&&e.unpaid>0&&(all||e.date<=end))obligations.push({id:e.id,date:e.date,amount:e.unpaid,real:!!e.real,...(e.name?{name:e.name}:{})});
  if(new Set(obligations.map(x=>x.id)).size!==obligations.length)fail('DUPLICATE');
  const excluded=[...reserveForecast(d,today),...reserves].filter(r=>r.exclude!==false),reserved=excluded.reduce((n,r)=>addSafe(n,r.amount),0),cover=new Map();for(const r of excluded)if(r.obligationId)cover.set(r.obligationId,addSafe(cover.get(r.obligationId)||0,r.amount));
@@ -73,6 +74,20 @@ export function dueIncomeOccurrences(d,today){const starts=(d.planning?.incomes|
 export function confirmPlannedIncome(d,id,input,{final=true}={}){const n=copy(d);if(input.date>input.today)fail('PLANNING');const {today,...fact}=input;const result=confirmIncome(n,id,fact);if(result&&final)editOccurrence(n,id,{status:'closed'});Object.assign(d,n);return result;}
 
 // B1.2 lifecycle preserves financial operations and occurrence/link identities.
-export function stopIncomePlan(d,id,today,{remove=false,closePending=false}={}){const n=copy(d);archiveIncome(n,id,today);const r=n.planning.incomes.find(x=>x.id===id);r.pauses??=[];if(!r.pauses.some(x=>!x.to))r.pauses.push({from:today,to:null});if(remove)r.deletedAt=today;if(closePending)for(const row of dueIncomeOccurrences(n,today).filter(x=>x.incomeId===id))closeIncomeOccurrence(n,row.id,'Закрыто при '+(remove?'удалении':'архивировании')+' плана');validatePlanningShape(n);Object.assign(d,n);}
+export function stopIncomePlan(d,id,today,{remove=false,closePending=false}={}){
+ const n=copy(d);let r=n.planning?.incomes.find(x=>x.id===id);
+ if(!r||r.deletedAt)return false;
+ if(!r.archived){archiveIncome(n,id,today);r=n.planning.incomes.find(x=>x.id===id);}
+ r.pauses??=[];if(!r.pauses.some(x=>!x.to))r.pauses.push({from:today,to:null});
+ if(remove){
+  r.deletedAt=today;
+  for(const row of n.planning.occurrences.filter(x=>x.incomeId===id&&x.status==='open')){
+   row.status='skipped';row.comment='Закрыто при удалении плана';
+  }
+ }else if(closePending){
+  for(const row of dueIncomeOccurrences(n,today).filter(x=>x.incomeId===id))closeIncomeOccurrence(n,row.id,'Закрыто при архивировании плана');
+ }
+ validatePlanningShape(n);Object.assign(d,n);return true;
+}
 export function restoreIncomePlan(d,id,today){const n=copy(d),r=n.planning?.incomes.find(x=>x.id===id);if(!r||!r.archived||r.deletedAt)fail('PLANNING');for(const pause of r.pauses||[])if(!pause.to)pause.to=today;const s=r.schedules?.at(-1);if(s)saveRecurringIncome(n,{...r,...s,id:r.id,name:r.name},today);else r.archived=false;delete n.planning.incomes.find(x=>x.id===id).stoppedAt;validatePlanningShape(n);Object.assign(d,n);}
 export function duplicateIncomePlan(d,id){const r=d.planning?.incomes.find(x=>x.id===id);if(!r||r.deletedAt)fail('PLANNING');const s=r.schedules?.at(-1)||{repeat:'monthly',day:Number(r.start.slice(8)),weekday:new Date(r.start+'T12:00:00Z').getUTCDay(),month:Number(r.start.slice(5,7))};return copy({name:r.name,amount:r.amount,accountId:r.accountId,categoryId:r.categoryId,repeat:s.repeat,day:s.day,weekday:s.weekday,month:s.month});}

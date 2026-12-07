@@ -649,6 +649,10 @@ html,body{margin:0;min-height:100%;background:var(--palette-1);overscroll-behavi
 #finrate .fr-account-popover:focus{outline:none}
 #finrate .fr-account-popover p{margin:2px;line-height:1.4}
 #finrate .fu-sheet-inner .fr-section-secondary:not([data-dialog-primary]){color:var(--ink);background:var(--panel)}
+#finrate .fr-section-secondary.fr-section-danger,
+#finrate .fu-sheet-inner .fr-section-secondary.fr-section-danger:not([data-dialog-primary]){
+  color:var(--red);background:var(--palette-18);
+}
 #finrate .fr-repay-choice{display:flex;justify-content:space-between;align-items:center;text-align:left;gap:12px;width:100%;min-height:46px;margin-bottom:6px;padding:8px 12px;border:0;border-radius:var(--fr-radius);background:var(--panel);font-size:15px}
 #finrate .fr-repay-choice[aria-pressed=true]{background:var(--palette-11);color:var(--palette-12)}
 #finrate .fr-screen:has(>.fr-filters-body),#finrate .fr-screen:has(>.fr-payment-actions-list+.fr-primary){position:relative;--island-space:96px}

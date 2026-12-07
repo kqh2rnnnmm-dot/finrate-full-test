@@ -83,7 +83,8 @@ export function save(draft, previous) {
   return engine.mutate(previous?'operation.edit':'operation.add',doc=>{
     const category = doc.categories.find(item=>item.id===draft.categoryId);
     const account = doc.accounts.find(item=>item.id===draft.accountId);
-    if (!category || category.type!==draft.kind || category.archived || (draft.accountId!==null&&!account) || account?.archived) fail('SELECTION');
+    const retained=category?.deletedAt&&previous?.allocations.some(a=>a.categoryId===category.id);
+    if (!category || category.type!==draft.kind || (category.archived&&!retained) || (draft.accountId!==null&&!account) || account?.archived) fail('SELECTION');
     const amount = money(draft.amount);
     if (amount<=0 || amount>99999999999 || draft.note.length>500) fail('AMOUNT');
     if(previous&&doc.operations.some(o=>o.kind==='refund'&&o.referenceId===previous.id&&!o.cancelled)&&previous.accountId!==draft.accountId)fail('REFUND_LINKED');

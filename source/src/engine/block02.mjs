@@ -1,6 +1,7 @@
 import {copy,fail,uid,now,validateDocument,balances,addAccount,addCategory,rename,archive,normalized,money,post,addSafe} from './model.mjs';
 import {saveOperation,localDate} from './operations.mjs';
 import {isCredit,assertSpending,assertKnownCreditDates} from './credit.mjs';
+import {archiveReserve, releaseReserve, reserves} from './goals.mjs';
 const atomic=(d,fn)=>{const n=copy(d),r=fn(n);validateDocument(n);Object.assign(d,n);return r;};
 export const activeAccounts=d=>d.accounts.filter(a=>!a.archived);
 export function resolveCategory(d,id){let c=d.categories.find(c=>c.id===id),seen=new Set();while(c?.mergedInto){if(seen.has(c.id))fail('SCHEMA');seen.add(c.id);c=d.categories.find(x=>x.id===c.mergedInto);}return c;}
@@ -25,18 +26,62 @@ export function saveFact(d,input,{fee=0,editId=null,editBase=null,draftId=null,l
 }
 export function createVirtualAccount(d,{name,opening=0,note='',financeType='debit',credit}){return atomic(d,n=>{const id=addAccount(n,{name,opening,kind:'wallet',financeType,credit});if(typeof note!=='string'||note.length>500)fail('SCHEMA');n.accounts.at(-1).note=note;return id;});}
 export function setAccountPolicy(d,id,{financeType,credit}){return atomic(d,n=>{const a=n.accounts.find(a=>a.id===id);if(!a)fail('ACCOUNT');const value=balances(n)[id];if(financeType!==(a.financeType||'debit')&&(value!==0||n.operations.some(o=>o.accountId===id||o.toAccountId===id)))fail('CREDIT_CONVERT');if(financeType==='debit'&&value<0)fail('INSUFFICIENT_FUNDS');if(financeType==='credit'&&value<-(credit?.limit||0))fail('CREDIT_LIMIT');n.accountEdits.push({id:uid(),at:now(),accountId:id,before:copy(a)});a.financeType=financeType;if(financeType==='credit')a.credit=copy(credit);else delete a.credit;});}
-export function restoreAccount(d,id){const a=d.accounts.find(x=>x.id===id);if(!a)fail('NOT_FOUND');a.archived=false;}
+export function restoreAccount(d,id){const a=d.accounts.find(x=>x.id===id&&!x.deletedAt);if(!a)fail('NOT_FOUND');a.archived=false;}
+
+export function deleteAccount(d,id,today) {
+ return atomic(d,n=>{
+  const account=n.accounts.find(a=>a.id===id);
+  if(!account||account.deletedAt)return false;
+  // Keep the account identity and its credit terms for ledger replay and history.
+  for(const r of reserves(n,today).filter(r=>r.accountId===id&&!r.archived)){
+   if(r.remaining)releaseReserve(n,r.id,{id:uid(),amount:r.remaining},today);
+   archiveReserve(n,r.id,true,today);
+  }
+  Object.assign(n.accounts.find(a=>a.id===id),{archived:true,deletedAt:today});
+  if(n.settings.lastAccountId===id)n.settings.lastAccountId=null;
+  if(n.monthBudget?.primaryAccountId===id)delete n.monthBudget.primaryAccountId;
+  n.settings.homeTiles=n.settings.homeTiles.map(t=>t.accountId===id?{metric:'account'}:t);
+  const clear=row=>{if(row.accountId===id)row.accountId=null;};
+  for(const plan of n.planning?.incomes||[]){clear(plan);plan.schedules?.forEach(clear);}
+  n.planning?.occurrences.forEach(clear);
+  for(const plan of n.payments?.plans||[])plan.versions.forEach(clear);
+  n.payments?.occurrences.forEach(clear);
+  for(const {form} of n.drafts){
+   for(const key of ['accountId','toAccountId','refundToAccountId'])if(form[key]===id)form[key]='';
+  }
+  return true;
+ });
+}
 export function setOpening(d,id,amount){return atomic(d,n=>{if(!Number.isSafeInteger(amount))fail('AMOUNT');const a=n.accounts.find(x=>x.id===id);if(!a)fail('NOT_FOUND');if(isCredit(a))fail('CREDIT_DUE');n.accountEdits.push({id:uid(),at:now(),accountId:id,before:copy(a)});a.opening=amount;if(d.schema>=4)assertSpending(d,n);});}
 export function reconcileAccount(d,id,amount,date=localDate(),requestId=uid()){const delta=amount-balances(d)[id];if(!delta)return false;return atomic(d,n=>{if(isCredit(n.accounts.find(x=>x.id===id))&&delta<0)fail('CREDIT_DUE');if(isCredit(n.accounts.find(x=>x.id===id))&&amount>0)fail('CREDIT_OVERPAY');const result=post(n,{id:requestId,kind:'adjustment',accountId:id,date,amount:delta});if(d.schema>=4){assertSpending(d,n);assertKnownCreditDates(d,n);}return result;});}
 function taxSnapshot(d,action){const row={id:uid(),at:now(),action,afterRevision:d.revision+1,before:{planningIncomeCategories:(d.planning?.incomes||[]).map(x=>({id:x.id,categoryId:x.categoryId})),categories:copy(d.categories),links:d.operations.map(o=>({id:o.id,allocations:copy(o.allocations)})),drafts:copy(d.drafts)}};d.categoryEdits.push(row);return row;}
-export function categoryAction(d,id,action,{name,parentId}={}){return atomic(d,n=>{const c=n.categories.find(x=>x.id===id);if(!c||c.mergedInto)fail('NOT_FOUND');taxSnapshot(n,action);
+export function categoryAction(d,id,action,{name,parentId}={}){return atomic(d,n=>{const c=n.categories.find(x=>x.id===id);if(!c||c.deletedAt||c.mergedInto)fail('NOT_FOUND');taxSnapshot(n,action);
  if(action==='rename')rename(n,'categories',id,name);
  else if(action==='archive')archive(n,'categories',id);
- else if(action==='restore'){if(c.parentId&&n.categories.find(p=>p.id===c.parentId)?.archived)fail('CATEGORY_PARENT');c.archived=false;n.categories.filter(x=>x.parentId===id&&!x.mergedInto).forEach(x=>x.archived=false);}
+ else if(action==='restore'){if(c.parentId&&n.categories.find(p=>p.id===c.parentId)?.archived)fail('CATEGORY_PARENT');c.archived=false;n.categories.filter(x=>x.parentId===id&&!x.deletedAt&&!x.mergedInto).forEach(x=>x.archived=false);}
  else if(action==='move'){const p=n.categories.find(x=>x.id===parentId);if(!c.parentId||!p||p.parentId||p.archived||p.mergedInto||p.type!==c.type)fail('CATEGORY_PARENT');c.parentId=parentId;}
  else fail('SCHEMA');return id;
  });}
 export function affectedOperations(d,ids){const set=new Set(ids);return d.operations.filter(o=>o.allocations.some(a=>set.has(a.categoryId))).length;}
+
+export function deleteCategory(d,id,today) {
+ return atomic(d,n=>{
+  const category=n.categories.find(c=>c.id===id&&!c.mergedInto);
+  if(!category||category.deletedAt)return false;
+  if(n.monthBudget?.goals.some(g=>g.categoryId===id))fail('MONTH_GOAL');
+  const removed=new Set(n.categories.filter(c=>c.id===id||c.parentId===id).map(c=>c.id));
+  for(const c of n.categories)if(removed.has(c.id)){c.archived=true;c.deletedAt=today;}
+  const clear=row=>{if(removed.has(row.categoryId))row.categoryId=null;};
+  for(const plan of n.payments?.plans||[])plan.versions.forEach(clear);
+  n.payments?.occurrences.forEach(clear);
+  for(const {form} of n.drafts){
+   for(const key of ['categoryId','subcategoryId','feeCategoryId'])if(removed.has(form[key]))form[key]='';
+   // Keep the entered split amounts and move the removed choices to «Без категории».
+   form.split.forEach(clear);
+  }
+  return true;
+ });
+}
 function relink(d,map){
  for(const r of d.planning?.incomes||[])if(map.has(r.categoryId))r.categoryId=map.get(r.categoryId);
 

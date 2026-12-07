@@ -228,8 +228,10 @@ export function monthlyOverview(d,month) {
     const root = categoryRoot(d,id);
     spent.set(root,addSafe(spent.get(root)||0,n));
   }
-  const categories = expenseCategories(d).map(c=>{
-    const bps = rateAt(d,c.id,month);
+  const historical=d.categories.filter(c=>c.deletedAt&&c.type==='expense'&&!c.parentId&&
+    (spent.get(c.id)||month<c.deletedAt.slice(0,7)&&rateAt(d,c.id,month)));
+  const categories = [...expenseCategories(d),...historical].map(c=>{
+    const bps = c.deletedAt&&month>=c.deletedAt.slice(0,7)?0:rateAt(d,c.id,month);
     const plan=Number(BigInt(expected)*BigInt(bps)/10000n);
     const funded=expected?Number(BigInt(plan)*BigInt(Math.min(planned,expected))/BigInt(expected)):0;
     return {...c,bps,plan,funded,spent:Math.max(0,spent.get(c.id)||0),savings:savingsIds.has(c.id)};

@@ -31,7 +31,7 @@ export function newDocument(currency='RUB'){
 }
 export function addAccount(d,{name,kind='bank',opening=0,id=uid(),financeType='debit',credit}){
   text(name);integer(opening);if(!['bank','cash','wallet'].includes(kind))fail('ACCOUNT_KIND');
-  if(d.accounts.some(a=>normalized(a.name)===normalized(name)))fail('NAME_EXISTS');
+  if(d.accounts.some(a=>!a.deletedAt&&normalized(a.name)===normalized(name)))fail('NAME_EXISTS');
   if(d.accounts.some(a=>a.id===id))fail('DUPLICATE');
   if(!['debit','credit'].includes(financeType))fail('ACCOUNT_KIND');
   if(financeType==='credit')validateCredit(credit);
@@ -52,12 +52,12 @@ function validateCredit(c){
 export function addCategory(d,{name,type='expense',parentId=null,id=uid()}){
   text(name);if(!['expense','income'].includes(type))fail('CATEGORY_TYPE');
   if(parentId){const p=d.categories.find(c=>c.id===parentId);if(!p||p.parentId||p.type!==type||p.archived)fail('CATEGORY_PARENT');}
-  if(d.categories.some(c=>c.type===type&&c.parentId===parentId&&normalized(c.name)===normalized(name)))fail('NAME_EXISTS');
+  if(d.categories.some(c=>!c.deletedAt&&c.type===type&&c.parentId===parentId&&normalized(c.name)===normalized(name)))fail('NAME_EXISTS');
   if(d.categories.some(c=>c.id===id))fail('DUPLICATE');
   d.categories.push({id,name:name.trim(),type,parentId,archived:false});return id;
 }
-export function rename(d,collection,id,name){text(name);const item=d[collection]?.find(x=>x.id===id);if(!item||!['accounts','categories'].includes(collection))fail('NOT_FOUND');
-  if(d[collection].some(x=>x.id!==id&&normalized(x.name)===normalized(name)&&(collection==='accounts'||(x.type===item.type&&x.parentId===item.parentId))))fail('NAME_EXISTS');item.name=name.trim();
+export function rename(d,collection,id,name){text(name);const item=d[collection]?.find(x=>x.id===id&&!x.deletedAt);if(!item||!['accounts','categories'].includes(collection))fail('NOT_FOUND');
+  if(d[collection].some(x=>!x.deletedAt&&x.id!==id&&normalized(x.name)===normalized(name)&&(collection==='accounts'||(x.type===item.type&&x.parentId===item.parentId))))fail('NAME_EXISTS');item.name=name.trim();
 }
 export function archive(d,collection,id){if(!['accounts','categories'].includes(collection))fail('SCHEMA');const item=d[collection].find(x=>x.id===id);if(!item)fail('NOT_FOUND');
   if(collection==='accounts'&&(balances(d)[id]!==0||creditLedger(d).get(id)?.debt))fail('NONZERO_ACCOUNT');
@@ -79,7 +79,7 @@ export function postings(op){
     default:fail('OPERATION_KIND');
   }
 }
-function validateOperation(d,o,historical=false){
+function validateOperation(d,o,historical=false,previous){
   if(o.creditDueDate!==undefined)date(o.creditDueDate);
   const creditSource=d.accounts.find(a=>a.id===o.accountId)?.financeType==='credit';
   if(o.creditFunding!==undefined&&(!creditSource||!({purchase:'expense',own:'transfer',refund:'refund'}[o.creditFunding]===o.kind)))fail('CREDIT_SETTINGS');
@@ -101,7 +101,9 @@ function validateOperation(d,o,historical=false){
   if(!Array.isArray(o.allocations)||o.allocations.length>100)fail('ALLOCATIONS');
   if(['expense','income','refund'].includes(o.kind)||external){
     if(!o.allocations.length)fail('ALLOCATIONS');let total=0;const seen=new Set();
-    for(const x of o.allocations){const c=d.categories.find(c=>c.id===x.categoryId),uncategorized=d.schema>=3&&x.categoryId===null;if(!uncategorized&&(!c||c.type!==(o.kind==='income'?'income':'expense')||(!historical&&o.kind!=='refund'&&(c.archived||c.parentId&&d.categories.find(p=>p.id===c.parentId)?.archived)))||seen.has(x.categoryId))fail('CATEGORY');seen.add(x.categoryId);integer(x.amount);if(x.amount<=0)fail('AMOUNT');total=addSafe(total,x.amount);}
+    for(const x of o.allocations){const c=d.categories.find(c=>c.id===x.categoryId),uncategorized=d.schema>=3&&x.categoryId===null;
+      const retained=c?.deletedAt&&previous?.allocations.some(part=>part.categoryId===c.id);
+      if(!uncategorized&&(!c||c.type!==(o.kind==='income'?'income':'expense')||(!historical&&!retained&&o.kind!=='refund'&&(c.archived||c.parentId&&d.categories.find(p=>p.id===c.parentId)?.archived)))||seen.has(x.categoryId))fail('CATEGORY');seen.add(x.categoryId);integer(x.amount);if(x.amount<=0)fail('AMOUNT');total=addSafe(total,x.amount);}
     if(total!==o.amount)fail('SPLIT_SUM');
   }else if(o.allocations.length)fail('ALLOCATIONS');
   if(typeof o.note!=='string'||o.note.length>500)fail('SCHEMA');
@@ -112,7 +114,7 @@ function validateOperation(d,o,historical=false){
       if(!o.cancelled&&addSafe(prior,x.amount)>max)fail('REFUND');}
   }
 }
-export function post(d,input){
+export function post(d,input,{previous}={}){
   const op={id:input.id||uid(),kind:input.kind,date:input.date,accountId:input.accountId,amount:input.amount,toAccountId:input.toAccountId||null,allocations:copy(input.allocations||[]),referenceId:input.referenceId||null,note:input.note||'',...(input.creditDueDate?{creditDueDate:input.creditDueDate}:{})};
   if(input.splitExplicit===true)op.splitExplicit=true;
   if(input.transferTarget!==undefined)op.transferTarget=input.transferTarget;
@@ -139,7 +141,7 @@ export function post(d,input){
     }
   }
   const prior=d.operations.find(x=>x.id===op.id);if(prior){const comparable=copy(prior);delete comparable.balanceSnapshot;const requested=copy(op);delete comparable.sequence;delete requested.sequence;if(JSON.stringify(comparable)===JSON.stringify(requested))return false;fail('DUPLICATE');}
-  validateOperation(d,op);balances({...d,operations:[...d.operations,op]});d.operations.push(op);return true;
+  validateOperation(d,op,false,previous);balances({...d,operations:[...d.operations,op]});d.operations.push(op);return true;
 }
 export function balances(d){const result=Object.fromEntries(d.accounts.map(a=>[a.id,a.opening]));for(const o of d.operations)for(const [id,n] of postings(o)){if(!Object.hasOwn(result,id))fail('ACCOUNT');result[id]=addSafe(result[id],n);}Object.values(result).reduce(addSafe,0);return result;}
 export function cashFlowKind(operation){
@@ -158,7 +160,8 @@ export function totals(d,{from='0000-01-01',to='9999-12-31'}={}){
     for(const x of o.allocations)byCategory[x.categoryId]=addSafe(byCategory[x.categoryId]||0,o.kind==='refund'?-x.amount:x.amount);
   }
   const inTransit=d.operations.filter(o=>o.kind==='transfer'&&o.stage==='debited'&&!o.cancelled).reduce((s,o)=>addSafe(s,o.amount),0);
-  return {balances:b,total:d.schema>=5?d.accounts.reduce((sum,a)=>addSafe(sum,a.financeType==='credit'?credit.get(a.id).own:b[a.id]),0):Object.values(b).reduce(addSafe,0),income,expense,result:addSafe(income,-expense),adjustment,byCategory,inTransit};
+  const total=d.accounts.filter(a=>!a.deletedAt).reduce((sum,a)=>addSafe(sum,credit?.get(a.id)?.own??b[a.id]),0);
+  return {balances:b,total,income,expense,result:addSafe(income,-expense),adjustment,byCategory,inTransit};
 }
 // Pure calculation seam for package 3. No planning UI or background actions.
 export function available(actual,reserves=[],obligations=[],horizon='9999-12-31'){
@@ -170,8 +173,8 @@ export function available(actual,reserves=[],obligations=[],horizon='9999-12-31'
 export function validateDocument(d){
   if(!d||![1,2,3,4,SCHEMA].includes(d.schema)||!currencies.has(d.currency))fail('SCHEMA');text(d.datasetId);stamp(d.createdAt);stamp(d.updatedAt);integer(d.revision);if(d.revision<0)fail('SCHEMA');
   for(const [k,limit] of [['accounts',200],['categories',2000],['operations',20000],['events',30000]]){if(!Array.isArray(d[k])||d[k].length>limit)fail('SIZE');unique(d[k]);}
-  const names=new Set();for(const a of d.accounts){text(a.name);integer(a.opening);if(!['bank','cash','wallet'].includes(a.kind)||typeof a.archived!=='boolean')fail('SCHEMA');if(a.financeType!==undefined&&!['debit','credit'].includes(a.financeType))fail('ACCOUNT_KIND');if(a.financeType==='credit'){validateCredit(a.credit);if(a.credit.openingLots&&a.credit.openingLots.reduce((sum,lot)=>addSafe(sum,lot.amount),0)!==((a.credit.openingOwn??Math.max(0,a.opening))-a.opening))fail('CREDIT_DUE');}const n=normalized(a.name);if(names.has(n))fail('NAME_EXISTS');names.add(n);}
-  names.clear();for(const c of d.categories){text(c.name);if(!['expense','income'].includes(c.type)||typeof c.archived!=='boolean'||!(c.parentId===null||typeof c.parentId==='string'))fail('SCHEMA');if(c.parentId){const p=d.categories.find(x=>x.id===c.parentId);if(!p||p.parentId||p.type!==c.type)fail('CATEGORY_PARENT');}const n=c.type+'|'+c.parentId+'|'+normalized(c.name)+(c.mergedInto?'|merged:'+c.id:'');if(names.has(n))fail('NAME_EXISTS');names.add(n);}
+  const names=new Set();for(const a of d.accounts){text(a.name);integer(a.opening);if(!['bank','cash','wallet'].includes(a.kind)||typeof a.archived!=='boolean')fail('SCHEMA');if(a.financeType!==undefined&&!['debit','credit'].includes(a.financeType))fail('ACCOUNT_KIND');if(a.financeType==='credit'){validateCredit(a.credit);if(a.credit.openingLots&&a.credit.openingLots.reduce((sum,lot)=>addSafe(sum,lot.amount),0)!==((a.credit.openingOwn??Math.max(0,a.opening))-a.opening))fail('CREDIT_DUE');}if(a.deletedAt!==undefined){date(a.deletedAt);if(!a.archived)fail('SCHEMA');continue;}const n=normalized(a.name);if(names.has(n))fail('NAME_EXISTS');names.add(n);}
+  names.clear();for(const c of d.categories){text(c.name);if(!['expense','income'].includes(c.type)||typeof c.archived!=='boolean'||!(c.parentId===null||typeof c.parentId==='string'))fail('SCHEMA');if(c.parentId){const p=d.categories.find(x=>x.id===c.parentId);if(!p||p.parentId||p.type!==c.type)fail('CATEGORY_PARENT');}if(c.deletedAt!==undefined){date(c.deletedAt);if(!c.archived)fail('SCHEMA');continue;}const n=c.type+'|'+c.parentId+'|'+normalized(c.name)+(c.mergedInto?'|merged:'+c.id:'');if(names.has(n))fail('NAME_EXISTS');names.add(n);}
   for(const o of d.operations){validateOperation(d,o,true);
     if(o.cancelled!==undefined&&typeof o.cancelled!=='boolean')fail('SCHEMA');
     if(o.pending!==undefined&&typeof o.pending!=='boolean')fail('SCHEMA');

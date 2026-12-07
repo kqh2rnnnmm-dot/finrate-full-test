@@ -5,6 +5,7 @@ import {spendingRoom} from './credit.mjs';
 export const PAYMENT_REPEATS=Object.freeze({once:'Разовый',weekly:'Еженедельно',monthly:'Ежемесячно',yearly:'Ежегодно'});
 const empty=()=>({version:1,plans:[],occurrences:[],links:[]});
 const data=d=>d.payments||empty();
+export const paymentPlans=d=>data(d).plans.filter(plan=>!plan.deletedAt);
 const DAY=86400000,MAX_ROWS=20000;
 const validDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&s>='0001-01-01'&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
 const date=s=>{if(!validDate(s))fail('PAYMENT_DATE');return s;};
@@ -40,10 +41,11 @@ export function validatePayments(d){
  unique(p.plans,2000);unique(p.occurrences,MAX_ROWS);
  if(!Array.isArray(p.links)||p.links.length>MAX_ROWS)fail('SIZE');
  const plans=new Map();for(const r of p.plans){
-  known(r,['id','createdAt','versions','pauses','history']);
+  known(r,['id','createdAt','versions','pauses','history','deletedAt']);
   if(r.id.length>100||typeof r.createdAt!=='string'||!Number.isFinite(Date.parse(r.createdAt))||!Array.isArray(r.versions)||!r.versions.length||r.versions.length>2000||!Array.isArray(r.pauses)||r.pauses.length>2000)fail('PAYMENT');
   let last=null;for(const v of r.versions){version(d,v);if(last&&v.from<=last)fail('PAYMENT');last=v.from;}
   let end=null;for(const pause of r.pauses){known(pause,['from','to']);date(pause.from);if(pause.to!==null){date(pause.to);if(pause.to<=pause.from)fail('PAYMENT');}if(end===null&&pause!==r.pauses[0]||end&&pause.from<end)fail('PAYMENT');end=pause.to;}
+  if(r.deletedAt!==undefined)date(r.deletedAt);
   validateHistory(r.history);plans.set(r.id,r);
  }
  const occurrences=new Map();for(const r of p.occurrences){
@@ -79,18 +81,21 @@ function row(plan,v,day){return {id:plan.id+':'+day,planId:plan.id,date:day,name
 const snapshotKeys=['id','planId','name','amount','amountMode','method','accountId','categoryId','dueDate','skipped','bankResult','history'];
 function snapshot(r){return {date:r.originalDate||r.date,...Object.fromEntries(snapshotKeys.filter(k=>r[k]!==undefined).map(k=>[k,copy(r[k])]))};}
 function resolveRows(d,rows){const p=data(d),ops=new Map(d.operations.map(o=>[o.id,o])),planMap=new Map(p.plans.map(p=>[p.id,p])),links=new Map();for(const l of p.links){const a=links.get(l.occurrenceId)||[];a.push(l);links.set(l.occurrenceId,a);}
- return rows.map(r=>{const ls=links.get(r.id)||[],amountPaid=ls.reduce((n,l)=>actual(ops.get(l.operationId))?addSafe(n,ops.get(l.operationId).amount):n,0),extended=ls.some(l=>l.final!==undefined),closed=extended?ls.some(l=>l.final===true&&actual(ops.get(l.operationId))):amountPaid>=r.amount,plan=planMap.get(r.planId),pausedByPlan=!r.skipped&&ls.length===0&&paused(plan,r.date)&&paused(plan,r.dueDate||r.date),skipped=!!r.skipped||pausedByPlan;return {...copy(r),...(skipped?{skipped:true}:{}),pausedByPlan,originalDate:r.date,date:r.dueDate||r.date,moved:!!r.dueDate&&r.dueDate!==r.date,paid:amountPaid,remaining:skipped||closed?0:Math.max(0,r.amount-amountPaid),status:skipped?'skipped':closed?'paid':amountPaid?'partial':'open'};});
+ return rows.map(r=>{const ls=links.get(r.id)||[],amountPaid=ls.reduce((n,l)=>actual(ops.get(l.operationId))?addSafe(n,ops.get(l.operationId).amount):n,0),extended=ls.some(l=>l.final!==undefined),closed=extended?ls.some(l=>l.final===true&&actual(ops.get(l.operationId))):amountPaid>=r.amount,plan=planMap.get(r.planId),pausedByPlan=!r.skipped&&ls.length===0&&paused(plan,r.date)&&paused(plan,r.dueDate||r.date),skipped=!!r.skipped||pausedByPlan;return {...copy(r),...(skipped?{skipped:true}:{}),...(plan.deletedAt?{planDeleted:true}:{}),pausedByPlan,originalDate:r.date,date:r.dueDate||r.date,moved:!!r.dueDate&&r.dueDate!==r.date,paid:amountPaid,remaining:skipped||closed||plan.deletedAt?0:Math.max(0,r.amount-amountPaid),status:skipped?'skipped':closed?'paid':amountPaid?'partial':'open'};});
 }
 export function paymentOccurrences(d,from,to){
- date(from);date(to);if(from>to)fail('PAYMENT_DATE');const p=data(d),stored=new Set(p.occurrences.map(r=>r.id)),rows=new Map(p.occurrences.filter(r=>(r.dueDate||r.date)>=from&&(r.dueDate||r.date)<=to).map(r=>[r.id,copy(r)]));
- for(const plan of p.plans)for(let i=0;i<plan.versions.length;i++){
+ date(from);date(to);if(from>to)fail('PAYMENT_DATE');const p=data(d),plans=paymentPlans(d),active=new Set(plans.map(plan=>plan.id)),stored=new Set(p.occurrences.map(r=>r.id)),rows=new Map(p.occurrences.filter(r=>active.has(r.planId)&&(r.dueDate||r.date)>=from&&(r.dueDate||r.date)<=to).map(r=>[r.id,copy(r)]));
+ for(const plan of plans)for(let i=0;i<plan.versions.length;i++){
   const v=plan.versions[i],end=plan.versions[i+1]?min(to,previousDay(plan.versions[i+1].from)):to;
   for(const day of scheduledDates(v,from,end)){const id=plan.id+':'+day;if(!stored.has(id)&&!rows.has(id)&&!paused(plan,day)){if(rows.size>=MAX_ROWS)fail('SIZE');rows.set(id,row(plan,v,day));}}
  }
  return resolveRows(d,[...rows.values()]).sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id));
 }
 export function paymentOccurrence(d,id){text(id,150);const stored=data(d).occurrences.find(r=>r.id===id);if(stored)return resolveRows(d,[stored])[0];const split=id.lastIndexOf(':'),day=id.slice(split+1);date(day);const r=paymentOccurrences(d,day,day).find(r=>r.id===id);if(!r)fail('PAYMENT_CHANGED');return r;}
-const earliest=d=>[...data(d).plans.flatMap(p=>p.versions.map(v=>max(v.from,v.start))),...data(d).occurrences.map(r=>r.dueDate||r.date)].sort()[0]||'9999-12-31';
+const earliest=d=>{
+ const plans=paymentPlans(d),active=new Set(plans.map(plan=>plan.id));
+ return [...plans.flatMap(p=>p.versions.map(v=>max(v.from,v.start))),...data(d).occurrences.filter(r=>active.has(r.planId)).map(r=>r.dueDate||r.date)].sort()[0]||'9999-12-31';
+};
 export function paymentDue(d,period,today){
  date(today);if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(period))fail('PAYMENT_DATE');const [y,m]=period.split('-').map(Number),end=calendarDate(y,m,31),from=earliest(d);
  if(from>end)return [];return paymentOccurrences(d,from,end).filter(r=>r.remaining>0).map(r=>({...r,overdue:r.date<today}));
@@ -106,7 +111,7 @@ export function paymentExpenses(d,today,end){
 function atomic(d,fn){const n=copy(d);n.payments??=empty();const result=fn(n);if(result===false)return false;validateDocument(n);Object.assign(d,n);return result;}
 function freeze(d,plan,today){const from=earliest(d);if(from>today)return;for(const r of paymentOccurrences(d,from,today).filter(r=>r.planId===plan.id))if(!d.payments.occurrences.some(o=>o.id===r.id)){d.payments.occurrences.push(snapshot(r));}}
 export function savePaymentPlan(d,input,today){return atomic(d,n=>{
- date(today);const p=n.payments,old=p.plans.find(r=>r.id===input.id),start=date(input.start),v={from:old?nextDay(today):start,name:typeof input.name==='string'?input.name.trim():input.name,start,repeat:input.repeat,amount:input.amount,amountMode:input.amountMode,method:input.method,accountId:input.accountId||null,categoryId:input.categoryId||null};version(n,v);reference(n,v,true);
+ date(today);const p=n.payments,old=p.plans.find(r=>r.id===input.id),start=date(input.start),v={from:old?nextDay(today):start,name:typeof input.name==='string'?input.name.trim():input.name,start,repeat:input.repeat,amount:input.amount,amountMode:input.amountMode,method:input.method,accountId:input.accountId||null,categoryId:input.categoryId||null};if(old?.deletedAt)fail('PAYMENT_CHANGED');version(n,v);reference(n,v,true);
  if(old){
   const last=old.versions.at(-1);if(['name','start','repeat','amount','amountMode','method','accountId','categoryId'].every(k=>last[k]===v[k]))return false;
   if((last.start!==start||last.repeat!==v.repeat)&&p.occurrences.some(r=>r.planId===old.id&&r.date>today&&p.links.some(l=>l.occurrenceId===r.id)))fail('PAYMENT_SCHEDULE');
@@ -115,15 +120,32 @@ export function savePaymentPlan(d,input,today){return atomic(d,n=>{
  const id=input.id||uid();text(id);if(p.plans.some(r=>r.id===id))fail('DUPLICATE');p.plans.push({id,createdAt:now(),versions:[v],pauses:[]});if(p.names)p.names=p.names.filter(name=>name!==v.name);return id;
 });}
 export function setPaymentPaused(d,id,pause,today){return atomic(d,n=>{
- date(today);if(typeof pause!=='boolean')fail('PAYMENT');const plan=n.payments.plans.find(r=>r.id===id);if(!plan)fail('NOT_FOUND');const open=plan.pauses.find(p=>p.to===null);if(!!open===pause)return false;
+ date(today);if(typeof pause!=='boolean')fail('PAYMENT');const plan=paymentPlans(n).find(r=>r.id===id);if(!plan)fail('NOT_FOUND');const open=plan.pauses.find(p=>p.to===null);if(!!open===pause)return false;
  if(pause){freeze(n,plan,today);plan.pauses.push({from:nextDay(today),to:null});}
  else if(open.from>=today)plan.pauses=plan.pauses.filter(p=>p!==open);else open.to=today;
+ return true;
+});}
+export function deletePaymentPlan(d,id,today){return atomic(d,n=>{
+ date(today);
+ const plan=paymentPlans(n).find(r=>r.id===id);
+ if(!plan)return false;
+ plan.deletedAt=today;
+ const linked=new Set(n.payments.links.map(l=>l.occurrenceId));
+ n.payments.occurrences=n.payments.occurrences.filter(r=>r.planId!==id||linked.has(r.id));
+ const belongs=value=>value?.type==='payment'&&value.id.slice(0,value.id.lastIndexOf(':'))===id;
+ for(const r of n.goals?.reserves||[])if(belongs(r.obligation))r.obligation=null;
+ for(const {form} of n.drafts)if(belongs(form.obligation))form.obligation=null;
+ return true;
+});}
+export function deletePaymentName(d,name){return atomic(d,n=>{
+ if(!n.payments.names?.includes(name))return false;
+ n.payments.names=n.payments.names.filter(value=>value!==name);
  return true;
 });}
 export function confirmPayment(d,id,input,today,{draftId=null,final,estimate}={}){return atomic(d,n=>{
  date(today);if(!input.id)fail('PAYMENT');const existing=n.operations.find(o=>o.id===input.id);
  if(existing){if(n.payments.links.some(l=>l.operationId===input.id&&l.occurrenceId===id))return false;fail('DUPLICATE');}
- const r=paymentOccurrence(n,id);integer(input.amount);date(input.date);if(input.date>today)fail('PAYMENT_DATE');if(r.status==='paid'||r.skipped)fail('PAYMENT_CHANGED');if(final!==undefined&&typeof final!=='boolean')fail('PAYMENT');if(final!==true&&input.amount>r.remaining)fail('PAYMENT_AMOUNT');
+ const r=paymentOccurrence(n,id);integer(input.amount);date(input.date);if(input.date>today)fail('PAYMENT_DATE');if(r.planDeleted||r.status==='paid'||r.skipped)fail('PAYMENT_CHANGED');if(final!==undefined&&typeof final!=='boolean')fail('PAYMENT');if(final!==true&&input.amount>r.remaining)fail('PAYMENT_AMOUNT');
  if(!n.payments.occurrences.some(o=>o.id===id)){n.payments.occurrences.push(snapshot(r));}
  const stored=n.payments.occurrences.find(o=>o.id===id);if(estimate!==undefined){if(r.amountMode!=='variable')fail('PAYMENT');integer(estimate);if(estimate<=r.paid+(final===false?input.amount:0))fail('PAYMENT_ESTIMATE');changeFields(stored,{amount:estimate},'estimate');}
  saveOperation(n,{...input,kind:'expense',referenceId:null},{draftId});n.payments.links.push({operationId:input.id,occurrenceId:id,...(final!==undefined?{final}:{})});return true;
@@ -143,7 +165,7 @@ export function confirmPayments(d,items,today){return atomic(d,n=>{
 const conditionKeys=['name','amount','amountMode','method','accountId','categoryId'];
 function validateHistory(history){if(history===undefined)return;if(!Array.isArray(history)||history.length>2000)fail('SIZE');for(const h of history){known(h,['at','action','before','after']);if(typeof h.at!=='string'||!Number.isFinite(Date.parse(h.at))||typeof h.action!=='string'||h.action.length>50||!h.before||!h.after||JSON.stringify(h).length>8000)fail('PAYMENT');}}
 function changeFields(r,patch,action){const keys=Object.keys(patch),before=Object.fromEntries(keys.map(k=>[k,r[k]??null]));if(keys.every(k=>JSON.stringify(r[k]??null)===JSON.stringify(patch[k]??null)))return false;r.history??=[];r.history.push({at:now(),action,before:copy(before),after:copy(patch)});Object.assign(r,copy(patch));return true;}
-function storedOccurrence(d,id){const r=paymentOccurrence(d,id);let stored=d.payments.occurrences.find(x=>x.id===id);if(!stored){stored=snapshot(r);d.payments.occurrences.push(stored);}return {r,stored};}
+function storedOccurrence(d,id){const r=paymentOccurrence(d,id);if(r.planDeleted)fail('PAYMENT_CHANGED');let stored=d.payments.occurrences.find(x=>x.id===id);if(!stored){stored=snapshot(r);d.payments.occurrences.push(stored);}return {r,stored};}
 function patchConditions(d,patch){known(patch,conditionKeys);if(!Object.keys(patch).length)fail('PAYMENT');if(patch.amount!==undefined)integer(patch.amount);if(patch.name!==undefined)text(patch.name);if(patch.amountMode!==undefined&&!['fixed','variable'].includes(patch.amountMode))fail('PAYMENT');if(patch.method!==undefined&&!['manual','bank'].includes(patch.method))fail('PAYMENT');}
 export function editPaymentOccurrence(d,id,patch,today){return atomic(d,n=>{date(today);patchConditions(n,patch);const {r,stored}=storedOccurrence(n,id);if(r.status==='paid')fail('PAYMENT_CHANGED');if(patch.amountMode!==undefined&&patch.amountMode!==r.amountMode&&n.payments.links.some(l=>l.occurrenceId===id))fail('PAYMENT_LINK');reference(n,{...stored,...patch},true);return changeFields(stored,patch,'instance');});}
 export function movePayment(d,id,to,today){return atomic(d,n=>{date(today);date(to);const {r,stored}=storedOccurrence(n,id);if(r.status==='paid'||r.skipped)fail('PAYMENT_CHANGED');return changeFields(stored,{dueDate:to},'move');});}
