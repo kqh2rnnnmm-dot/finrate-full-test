@@ -17,6 +17,7 @@ import {demoMode} from './demo.mjs';
 import {bindPlanDrawer} from './plan-drawer.mjs';
 import {bindHomeEntry} from './home-entry.mjs';
 import {bindBottomNav} from './bottom-nav.mjs';
+import {bindPhoneRotation} from './phone-rotation.mjs';
 
 const root=document.querySelector('#finrate');
 root.classList.toggle('fr-ios-standalone',navigator.standalone===true);
@@ -56,44 +57,6 @@ statusBarObserver.observe(document.body,{subtree:true,childList:true,attributes:
 colorScheme.addEventListener('change',syncStatusBar);
 syncStatusBar();
 
-const rotationNotice=document.querySelector('#fr-orientation-notice');
-const phoneLandscape=matchMedia('(orientation:landscape) and (pointer:coarse) and (max-height:550px)');
-let rotationScroll=null,rotationSettle;
-function syncOrientation(){
-  // iOS reports the physical angle even if the keyboard changes the viewport ratio.
-  const physicalAngle=typeof navigator.standalone==='boolean'&&typeof window.orientation==='number'
-    ?window.orientation:null;
-  const landscape=phoneLandscape.matches&&(physicalAngle===null||Math.abs(physicalAngle)===90);
-  clearTimeout(rotationSettle);
-  if(landscape){
-    if(rotationScroll!==null)return;
-    rotationScroll=[...host.querySelectorAll('[data-section-scroll],.fr-review-body,.fr-operation-list,.fr-payment-actions-list,.fr-menu-list,.fr-calendar')]
-      .filter(element=>element.scrollTop||element.scrollLeft)
-      .map(element=>[element,element.scrollTop,element.scrollLeft]);
-    if(document.activeElement?.matches('input,textarea,[contenteditable=true]'))document.activeElement.blur();
-    document.documentElement.dataset.frRotating='';
-    root.inert=true;
-    rotationNotice.hidden=false;
-    return;
-  }
-  if(rotationScroll===null)return;
-  rotationSettle=setTimeout(()=>{
-    delete document.documentElement.dataset.frRotating;
-    window.scrollTo(0,0);
-    layoutScreen();
-    for(const [element,top,left] of rotationScroll){
-      if(element.isConnected){element.scrollTop=top;element.scrollLeft=left;}
-    }
-    rotationScroll=null;
-    rotationNotice.hidden=true;
-    root.inert=false;
-  },160);
-}
-phoneLandscape.addEventListener('change',syncOrientation);
-window.addEventListener('orientationchange',syncOrientation);
-window.visualViewport?.addEventListener('resize',()=>{
-  if(rotationScroll!==null)syncOrientation();
-});
 const menuButton=root.querySelector('.fr-persistent-menu');
 const updateMenu=bindMenuGlyph(menuButton);
 const parseMonth=date=>{const [year,month]=date.slice(0,7).split('-').map(Number);return new Date(year,month-1,15,12);};
@@ -581,6 +544,7 @@ function fitBottomIslands(page){
   scroll.classList.add('fu-bottom-scroll');
 }
 function layoutScreen(){
+  if(root.inert)return;
   for(const header of host.querySelectorAll('.fr-header')){
     const title=header.querySelector('.fr-title');
     if(!title)continue;
@@ -595,9 +559,9 @@ function layoutScreen(){
   host.querySelectorAll('.fu-money-field,.fr-amount-display output,[data-drawer-money]').forEach(fitEntryMoney);
   host.querySelectorAll('.fu-field input[placeholder]').forEach(fitFieldPlaceholder);
 }
-window.addEventListener('resize',()=>{
-  syncOrientation();
-  if(rotationScroll===null)layoutScreen();
+const rotation=bindPhoneRotation(root,restoring=>{
+  layoutScreen();
+  if(restoring)sections.layoutViewport();
 });
 
 function render(){
@@ -679,7 +643,7 @@ function render(){
   if(route==='account'&&accountFocus!==undefined)focusChoice('account',accountChoice||'');
   if((route==='date'||route==='credit-date')&&dateFocus)focusChoice('date',pendingDate);
   guideScreen();
-  syncOrientation();
+  rotation.rendered();
 }
 
 function focusChoice(key,value){focusVisibleChoice(host.querySelector(`[data-${key}="${CSS.escape(value)}"]`));}
@@ -918,6 +882,7 @@ host.addEventListener('touchend',event=>{
 document.addEventListener('pointerdown',()=>document.documentElement.removeAttribute('data-finrate-keyboard'),{capture:true});
 document.addEventListener('keydown',event=>{
   if(event.key==='Tab')document.documentElement.setAttribute('data-finrate-keyboard','');
+  if(root.inert){if(event.key==='Escape')event.preventDefault();return;}
   if(!doc())return;
   if(event.key==='Escape'){if(document.querySelector('dialog[open]'))return;event.preventDefault();if(!currentDrawer?.close())back();return;}
   if(!['amount','section'].includes(route)||!host.querySelector('.fr-keypad')||event.metaKey||event.ctrlKey||event.altKey||event.target.matches('input,textarea'))return;

@@ -24,6 +24,11 @@ try{
   for(const [width,height,colorScheme] of [[320,568,'light'],[390,844,'dark']]){
     const context=await browser.newContext({viewport:{width,height},hasTouch:true,isMobile:true,colorScheme,reducedMotion:'reduce'});
     const page=await context.newPage();
+    if(width===390)await page.addInitScript(()=>{
+      Object.defineProperty(navigator,'standalone',{value:true});
+      window.testAngle=0;
+      Object.defineProperty(window,'orientation',{get:()=>window.testAngle});
+    });
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     page.setDefaultTimeout(6000);
@@ -61,8 +66,20 @@ try{
     const nav=page.locator('.fr-bottom-nav');
     await nav.waitFor();
     const home=await nav.boundingBox();
+    const angle=value=>page.evaluate(value=>{
+      window.testAngle=value;
+      window.dispatchEvent(new Event('orientationchange'));
+    },value);
+    if(width===390)await angle(90);
     await page.setViewportSize({width:height,height:width});
     await page.locator('#fr-orientation-notice').waitFor();
+    if(width===390){
+      await angle(0);
+      await page.setViewportSize({width,height:height-220});
+      await page.locator('#fr-orientation-notice').waitFor({state:'hidden',timeout:400});
+      assert.deepEqual(await nav.boundingBox(),home);
+      assert.equal(await page.locator('.fr-app').evaluate(app=>app.offsetHeight),height);
+    }
     await page.setViewportSize({width,height});
     await page.locator('#fr-orientation-notice').waitFor({state:'hidden'});
     assert.deepEqual(await nav.boundingBox(),home);

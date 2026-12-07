@@ -268,14 +268,25 @@
 #finrate .fr-savings-history-island{width:max-content;max-width:calc(100% - 48px);margin-inline:auto;padding-inline:22px;background:var(--panel);color:var(--ink);box-shadow:0 3px 16px var(--palette-41)}
 
 /* Application viewport and availability states. */
+:root {
+  --fr-viewport-height:var(--fr-pinned-height,100dvh);
+  --fr-viewport-top:var(--fr-pinned-top,env(safe-area-inset-top,0px));
+  --fr-viewport-bottom:var(--fr-pinned-bottom,env(safe-area-inset-bottom,0px));
+}
+.fr-viewport-probe {
+  position:fixed;inset:0 auto auto 0;width:0;height:100vh;height:100dvh;
+  box-sizing:border-box;visibility:hidden;pointer-events:none;
+  padding-block:env(safe-area-inset-top,0px) env(safe-area-inset-bottom,0px);
+}
 html,body{margin:0;min-height:100%;background:var(--palette-1);overscroll-behavior:none}
 #finrate{padding:0}
-#finrate .fr-app{width:100%;height:100vh;height:100dvh;max-width:480px;border-radius:0;--fr-system-top:env(safe-area-inset-top,0px);--fr-safe-top:var(--fr-system-top);--fr-header-inset:0px;padding-top:var(--fr-safe-top);padding-bottom:env(safe-area-inset-bottom)}
+#finrate .fr-app{width:100%;height:100vh;height:var(--fr-viewport-height);max-width:480px;border-radius:0;--fr-system-top:var(--fr-viewport-top);--fr-safe-top:var(--fr-system-top);--fr-header-inset:0px;padding-top:var(--fr-safe-top);padding-bottom:var(--fr-viewport-bottom)}
 #finrate .fr-route-host{height:100%;position:relative;z-index:0}
 #finrate.fr-ios-standalone .fr-app {
+  width:min(100%,var(--fr-pinned-width,100%));
   --fr-safe-top:calc(var(--fr-system-top) + clamp(0px,(var(--fr-system-top) - 25px) * 2,32px));
 }
-#finrate .fr-persistent-menu{top:calc(16px + env(safe-area-inset-top))!important}
+#finrate .fr-persistent-menu{top:calc(16px + var(--fr-viewport-top))!important}
 #finrate [hidden]{display:none!important}
 #finrate .fr-calendar{overflow:auto}
 #finrate .fr-cancelled .fr-operation-amount{text-decoration:line-through}
@@ -557,7 +568,7 @@ html,body{margin:0;min-height:100%;background:var(--palette-1);overscroll-behavi
 #finrate [data-section-page] .fr-month-result>.np-money{font-size:clamp(28px,7.6vw,34px);line-height:1.12;white-space:normal;overflow-wrap:normal}
 #finrate [data-section-page] .fr-month-result>.fr-result-long{font-size:clamp(17px,5.4vw,24px)}
 #finrate .fr-summary-more{min-width:48px;min-height:44px;padding:0 9px;border:0;border-radius:var(--fr-radius);background:var(--fr-more-fill);color:var(--ink);font:inherit;font-weight:var(--weight-medium)}
-#finrate .fr-info-dialog{position:fixed;inset:0;margin:auto;width:min(340px,calc(100% - 48px));height:fit-content;max-height:calc(100dvh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom));padding:0;border:0;border-radius:var(--fr-radius);background:var(--panel);color:var(--ink);overflow:auto}
+#finrate .fr-info-dialog{position:fixed;inset:0;margin:auto;width:min(340px,calc(100% - 48px));height:fit-content;max-height:calc(var(--fr-viewport-height) - 48px - var(--fr-viewport-top) - var(--fr-viewport-bottom));padding:0;border:0;border-radius:var(--fr-radius);background:var(--panel);color:var(--ink);overflow:auto}
 #finrate .fr-info-dialog::backdrop{background:#0004;touch-action:none}
 #finrate .fr-info-panel{padding:20px;outline:none}
 #finrate .fr-info-panel p{margin:8px 0 0;line-height:1.45}
@@ -637,7 +648,7 @@ html,body{margin:0;min-height:100%;background:var(--palette-1);overscroll-behavi
 }
 #finrate .fr-more-island:active{filter:brightness(.93)}
 #finrate .fr-account-popover-layer{position:absolute;inset:0;z-index:8}
-#finrate .fr-popup-shade{position:absolute;inset:-100dvh 0 0;width:100%;padding:0;border:0;background:#0007}
+#finrate .fr-popup-shade{position:absolute;inset:calc(-1 * var(--fr-viewport-height)) 0 0;width:100%;padding:0;border:0;background:#0007}
 #finrate .fr-stage:has(.fr-account-popover-layer){z-index:6}
 #finrate .fr-operation-create-dismiss{position:absolute;inset:0;z-index:7;width:100%;height:100%;padding:0;border:0;background:transparent}
 @media(prefers-reduced-motion:no-preference){
@@ -891,14 +902,14 @@ html,body{margin:0;min-height:100%;background:var(--palette-1);overscroll-behavi
 #finrate .fr-category-browser {padding-bottom:calc(var(--fr-bottom-gap) + var(--category-island-height) + 8px)}
 #finrate .fu-action-sheet {
   color:var(--ink);background:var(--bg);border:0;border-radius:var(--fr-radius) var(--fr-radius) 0 0;
-  width:min(100%,480px);max-width:100%;max-height:calc(100dvh - max(56px,env(safe-area-inset-top)));
+  width:min(100%,480px);max-width:100%;max-height:calc(var(--fr-viewport-height) - max(56px,var(--fr-viewport-top)));
   padding:16px var(--fr-side-gap) var(--fr-bottom-gap);margin:auto auto 0;overflow:hidden;
 }
 #finrate .fu-action-sheet[open] {display:flex;flex-direction:column;gap:8px}
 #finrate .fu-action-sheet[data-edge=top] {
   margin:0 auto auto;border-radius:0 0 var(--fr-radius) var(--fr-radius);
-  padding:max(16px,env(safe-area-inset-top)) 24px 16px;
-  max-height:calc(100dvh - max(56px,env(safe-area-inset-bottom)));
+  padding:max(16px,var(--fr-viewport-top)) 24px 16px;
+  max-height:calc(var(--fr-viewport-height) - max(56px,var(--fr-viewport-bottom)));
 }
 #finrate .fu-action-sheet:focus {outline:none}
 #finrate .fu-action-sheet::backdrop {background:#0007}
@@ -938,7 +949,7 @@ html,body{margin:0;min-height:100%;background:var(--palette-1);overscroll-behavi
 #finrate .fr-app:has(.fr-screen > .fr-header + .np-body, .fr-review-body) .fr-stage .fr-persistent-menu {
   top:calc(16px + var(--fr-header-inset))!important;
 }
-#finrate .np-body {padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+#finrate .np-body {padding-bottom:calc(24px + var(--fr-viewport-bottom))}
 #finrate .fr-screen {--header-overlay:80px}
 #finrate .fr-screen .fr-header {background:transparent}
 #finrate .fr-screen .fr-header:has(.fu-help-trigger) .fr-title {
@@ -1096,7 +1107,7 @@ html,body{margin:0;min-height:100%;background:var(--palette-1);overscroll-behavi
 #finrate .fr-toolbar input {border:0}
 
 #finrate .fu-help-page .fu-help-search {display:block;margin:0 24px 12px;padding:0;flex:none}
-#finrate .fu-help-page .fu-help-body {flex:1;min-height:0;padding:0 24px max(24px,env(safe-area-inset-bottom))}
+#finrate .fu-help-page .fu-help-body {flex:1;min-height:0;padding:0 24px max(24px,var(--fr-viewport-bottom))}
 #finrate .fu-help-page .fu-help-body .np-link > span {display:block}
 #finrate .fu-help-page .fr-title:focus,
 .fu-help-dialog #fu-help-title:focus {outline:0}
@@ -1311,12 +1322,12 @@ html {background:var(--fr-mobile-theme)}
   #finrate .fr-bottom-nav[data-tab-drag] .fr-tab-highlight {transform:none;transition:none}
 }
 #finrate.fr-ios-standalone.fr-demo-mode .fr-demo-strip {
-  --fr-demo-clearance:clamp(12px,(100dvh - 540px) / 4,32px);
+  --fr-demo-clearance:clamp(12px,(var(--fr-viewport-height) - 540px) / 4,32px);
 }
 @supports (-webkit-touch-callout:none) {
   @media (pointer:coarse) and (min-height:600px) {
     #finrate.fr-demo-mode .fr-demo-strip {
-      --fr-demo-clearance:clamp(12px,(100dvh - 540px) / 4,32px);
+      --fr-demo-clearance:clamp(12px,(var(--fr-viewport-height) - 540px) / 4,32px);
     }
   }
 }
@@ -1638,7 +1649,7 @@ html {background:var(--fr-mobile-theme)}
 }
 #finrate .fu-date-dialog {
   position:fixed;inset:0;margin:auto;box-sizing:border-box;
-  width:min(360px,calc(100% - 32px));max-height:calc(100dvh - 40px);
+  width:min(360px,calc(100% - 32px));max-height:calc(var(--fr-viewport-height) - 40px);
   border:0;border-radius:var(--fr-radius);padding:0;overflow:auto;background:var(--panel);color:var(--ink);
   overscroll-behavior:contain;
 }
@@ -2027,9 +2038,11 @@ html {background:var(--fr-mobile-theme)}
   place-content:center;text-align:center;font-family:system-ui,sans-serif;
 }
 #fr-orientation-notice:not([hidden]) {display:grid}
+:root[data-fr-standalone] #fr-orientation-notice {position:absolute;height:100dvh}
 :root[data-fr-rotating],:root[data-fr-rotating] body {overflow:hidden;overscroll-behavior:none}
+:root[data-fr-rotating] #finrate,
 :root[data-fr-rotating] dialog[open],
-:root[data-fr-rotating] dialog[open]::backdrop {visibility:hidden}
+:root[data-fr-rotating] dialog[open]::backdrop {visibility:hidden!important}
 #fr-orientation-notice h1 {font-size:clamp(20px,4vw,28px);margin:0}
 #fr-orientation-notice p {margin:10px 0 0;color:var(--palette-6)}
 
