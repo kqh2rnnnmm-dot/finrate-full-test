@@ -26,12 +26,22 @@ export function formatEntryMoney(value) {
 }
 
 let measuringContext;
-function measure(control,text) {
-  const style=getComputedStyle(control);
+function measure(control,text,style=getComputedStyle(control)) {
   measuringContext||=document.createElement('canvas').getContext('2d');
   measuringContext.font=`${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
   return measuringContext.measureText(text).width+
     text.length*(parseFloat(style.letterSpacing)||0);
+}
+
+export function fitFieldPlaceholder(input) {
+  input.style.removeProperty('--fr-placeholder-size');
+  if(input.value||!input.placeholder||!input.clientWidth)return;
+  const control=getComputedStyle(input);
+  const space=input.clientWidth-parseFloat(control.paddingLeft)-parseFloat(control.paddingRight)-2;
+  const hint=getComputedStyle(input,'::placeholder');
+  const width=measure(input,input.placeholder,hint);
+  if(space>0&&width>space)input.style.setProperty('--fr-placeholder-size',
+    Math.floor(parseFloat(hint.fontSize)*space/width*10)/10+'px');
 }
 
 export function fitEntryMoney(element) {
@@ -41,14 +51,19 @@ export function fitEntryMoney(element) {
     const input=element.querySelector('[data-decimal]');
     const unit=input.nextElementSibling;
     unit.hidden=!/\d/.test(input.value);
+    if(!input.value){
+      input.style.removeProperty('width');
+      fitFieldPlaceholder(input);
+      return;
+    }
     const style=getComputedStyle(element);
     const space=element.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-parseFloat(style.columnGap);
     if(space<=0)return;
-    const width=measure(input,input.value||input.placeholder)+3;
+    const width=measure(input,input.value)+3;
     const symbol=unit.hidden?0:measure(unit,'₽');
     const scale=Math.min(1,space/(width+symbol));
-    if(scale<1&&input.value)element.style.setProperty('--entry-font-size',Math.floor(parseFloat(getComputedStyle(input).fontSize)*scale*10)/10+'px');
-    input.style.width=Math.floor(Math.min(space-symbol*(input.value?scale:1),width*(input.value?scale:1)))+'px';
+    if(scale<1)element.style.setProperty('--entry-font-size',Math.floor(parseFloat(getComputedStyle(input).fontSize)*scale*10)/10+'px');
+    input.style.width=Math.floor(Math.min(space-symbol*scale,width*scale))+'px';
     return;
   }
   const size=parseFloat(getComputedStyle(element).fontSize);

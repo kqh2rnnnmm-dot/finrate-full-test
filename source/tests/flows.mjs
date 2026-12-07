@@ -74,7 +74,7 @@ try{
     const quickGroups=page.locator('.fr-quick-category-row');
     const quickFood=quickGroups.getByRole('button',{name:'Продукты',exact:true});
     const foodColor=()=>quickFood.evaluate(el=>getComputedStyle(el).backgroundColor);
-    assert.equal(await foodColor(),mode==='dark'?'rgb(55, 59, 69)':'rgb(230, 233, 238)');
+    assert.equal(await foodColor(),mode==='dark'?'rgb(48, 54, 64)':'rgb(230, 233, 238)');
     assert.ok((await quickGroups.allTextContents()).some(row=>row.includes('Продукты')&&row.includes('Кофе')));
     const amountFrame=page.locator('[data-screen=amount]');
     const measureAmount=()=>amountFrame.evaluate(el=>({
@@ -97,8 +97,18 @@ try{
     }
     await page.setViewportSize({width,height});
     for(const key of ['1','2','Запятая','5'])await button(key).click();
-    assert.equal(await foodColor(),mode==='dark'?'rgb(41, 44, 51)':'rgb(255, 255, 255)');
+    assert.equal(await foodColor(),mode==='dark'?'rgb(65, 73, 87)':'rgb(255, 255, 255)');
     const amountHeader=await headerLine();
+    const amountBeforeRotation=await page.locator('.fr-amount-display output').textContent();
+    for(let cycle=0;cycle<2;cycle++){
+      await page.setViewportSize({width:height,height:width});
+      await page.getByRole('heading',{name:'Поверните телефон вертикально'}).waitFor();
+      await page.setViewportSize({width,height});
+      await page.locator('#fr-orientation-notice').waitFor({state:'hidden'});
+      assert.deepEqual(await headerLine(),amountHeader);
+      assert.equal(await page.locator('.fr-amount-display output').textContent(),amountBeforeRotation);
+      assert.equal(await page.evaluate(()=>window.scrollY),0);
+    }
     await button('Другие категории').click();
     await title('Категория');
     await dismissHelp();

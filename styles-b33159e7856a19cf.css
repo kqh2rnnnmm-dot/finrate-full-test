@@ -637,7 +637,8 @@ html,body{margin:0;min-height:100%;background:var(--palette-1);overscroll-behavi
 }
 #finrate .fr-more-island:active{filter:brightness(.93)}
 #finrate .fr-account-popover-layer{position:absolute;inset:0;z-index:8}
-#finrate .fr-popup-shade{position:absolute;inset:0;width:100%;height:100%;border:0;background:#0007}
+#finrate .fr-popup-shade{position:absolute;inset:-100dvh 0 0;width:100%;padding:0;border:0;background:#0007}
+#finrate .fr-stage:has(.fr-account-popover-layer){z-index:6}
 #finrate .fr-operation-create-dismiss{position:absolute;inset:0;z-index:7;width:100%;height:100%;padding:0;border:0;background:transparent}
 @media(prefers-reduced-motion:no-preference){
   #finrate .fr-popup-shade,#finrate .fr-select-popover[open]::backdrop{animation:fu-backdrop-in 220ms ease-out both}
@@ -905,7 +906,7 @@ html,body{margin:0;min-height:100%;background:var(--palette-1);overscroll-behavi
 #finrate .fu-field-caption {color:var(--dim);font-size:13px;padding:9px 12px 0}
 #finrate .fr-section-field.fu-field:has(.fu-field-caption) input {background:transparent;border:0}
 #finrate .fr-section-field.fu-field input:not([type=checkbox]),#finrate .fr-section-field .fr-field-trigger {min-height:50px;font-size:17px}
-#finrate .fr-section-field input::placeholder {color:var(--dim);opacity:1;font-weight:var(--weight-medium)}
+#finrate .fr-section-field input::placeholder {color:var(--dim);opacity:1;font-weight:var(--weight-medium);font-size:var(--fr-placeholder-size,1em)}
 #finrate .fr-select-popover button {
   font-size:15px;font-weight:var(--weight-medium);line-height:1.2;white-space:nowrap;
 }
@@ -1056,6 +1057,12 @@ html,body{margin:0;min-height:100%;background:var(--palette-1);overscroll-behavi
   background:color-mix(in srgb,var(--bg) 84%,transparent);
   -webkit-mask-image:var(--top-fade);mask-image:var(--top-fade);
 }
+/* The page shade has a hard edge at the top while any overlay is present. */
+:root:has(dialog[open],.fr-account-popover-layer,.fr-category-create-overlay:not([hidden]))
+  #finrate :is(.fu-underlap,[data-core=home],.fr-screen:has(>.fr-review-body))::before {
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+  -webkit-mask-image:none;mask-image:none;background:transparent;
+}
 #finrate .fu-underlap > :is(.fr-section-tabs,.fr-section-calendar) {position:relative;z-index:3}
 #finrate .fr-summary-details h2 {margin:0 0 8px;text-align:center;font-size:18px}
 #finrate .fr-summary-group {padding:10px 0}
@@ -1123,7 +1130,7 @@ html,body{margin:0;min-height:100%;background:var(--palette-1);overscroll-behavi
 /* Match the WebKit status area to the visible modal backdrop. */
 :root {--fr-mobile-theme:var(--palette-1)}
 :root:has(.fr-info-dialog[open]) {--fr-mobile-theme:color-mix(in srgb,var(--palette-1) 73.333%,black)}
-:root:has(.fu-action-sheet[open]) {--fr-mobile-theme:color-mix(in srgb,var(--palette-1) 53.333%,black)}
+:root:has(.fu-action-sheet[open],.fr-select-popover[open],.fr-account-popover-layer) {--fr-mobile-theme:color-mix(in srgb,var(--palette-1) 53.333%,black)}
 /* Keep Safari chrome stable while help moves. Only the in-page shade animates. */
 html {background:var(--fr-mobile-theme)}
 
@@ -1562,7 +1569,7 @@ html {background:var(--fr-mobile-theme)}
   font-size:var(--entry-font-size,17px);font-variant-numeric:tabular-nums;
 }
 #finrate .fr-section-field.fu-money-field > input[data-decimal] {
-  flex:0 1 auto;min-height:48px;width:auto;max-width:100%;padding:0;
+  flex:0 1 auto;min-height:48px;width:100%;max-width:100%;padding:0;
   border:0;outline:none;background:transparent;box-shadow:none;font:inherit;font-variant-numeric:inherit;
 }
 #finrate .fu-money-field > span {color:var(--dim);flex:none}
@@ -1817,7 +1824,10 @@ html {background:var(--fr-mobile-theme)}
 #finrate .fr-quick-more svg {flex:none;width:19px;height:19px}
 #finrate .fr-quick-more:not(:disabled) svg {color:var(--palette-12)}
 @media(prefers-color-scheme:dark) {
-  #finrate .fr-quick-categories:not([hidden]) {background:#252831}
+  #finrate .fr-quick-categories:not([hidden]) {background:#242831}
+  #finrate [data-screen=amount]:has(.fr-quick-expense) .fr-key,
+  #finrate .fr-quick-expense button:not(:disabled,[aria-pressed=true]) {background:#414957}
+  #finrate .fr-quick-expense button:disabled {background:#303640}
   #finrate [data-screen=amount]:has(.fr-quick-expense) .fr-key[data-key=backspace] {background:#303e54;color:#bad5f3}
 }
 @media(max-height:460px) and (orientation:landscape) {
@@ -2008,12 +2018,15 @@ html {background:var(--fr-mobile-theme)}
   to {transform:translateX(-50%) scaleY(3.2)}
 }
 #fr-orientation-notice {
-  position:fixed;inset:0;max-width:none;max-height:none;width:100%;height:100%;
+  position:fixed;inset:0;z-index:100;
   box-sizing:border-box;margin:0;padding:24px;border:0;
   background:var(--palette-1);color:var(--palette-3);
   place-content:center;text-align:center;font-family:system-ui,sans-serif;
 }
-#fr-orientation-notice[open] {display:grid}
+#fr-orientation-notice:not([hidden]) {display:grid}
+:root[data-fr-rotating],:root[data-fr-rotating] body {overflow:hidden;overscroll-behavior:none}
+:root[data-fr-rotating] dialog[open],
+:root[data-fr-rotating] dialog[open]::backdrop {visibility:hidden}
 #fr-orientation-notice h1 {font-size:clamp(20px,4vw,28px);margin:0}
 #fr-orientation-notice p {margin:10px 0 0;color:var(--palette-6)}
 

@@ -351,7 +351,7 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
       ...(options.selectedType?[]:[choices('kind','Тип счёта',[['bank','Безнал'],['cash','Наличные'],['credit','Кредитная карта']])]),
       text('name','Название счёта'),{...number('opening','Фактический остаток',false),placeholder:'Сколько на счёте сейчас'},number('limit','Кредитный лимит',false),
       choices('mode','Беспроцентный период',[['months','До конца месяца'],['days','Дней после покупки'],['statement','По выписке']]),
-      number('days','Количество месяцев',false)
+      {key:'days',label:'Количество месяцев',type:'integer',required:false}
     ],{kind:options.selectedType||'bank',mode:'months'},v=>commit('account.add',d=>{
       const kind=options.selectedType||v.kind;
       const credit = kind==='credit';
@@ -371,14 +371,14 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
   }
   function grace(v) {
     if (v.mode==='statement') return {mode:v.mode};
-    const value = Number(String(v.days).replace(',','.'));
-    return v.mode==='days' ? {mode:v.mode,days:value} : {mode:'months',months:value||1};
+    const value = Number(v.days);
+    return v.mode==='days' ? {mode:v.mode,days:value} : {mode:'months',months:v.days?value:1};
   }
   function creditSettings(a) {
     form('Условия кредитной карты',[
       number('limit','Кредитный лимит'),
       choices('mode','Беспроцентный период',[['months','По месяцам'],['days','Дней после покупки'],['statement','По выписке']]),
-      number('days','Количество месяцев',false)
+      {key:'days',label:'Количество месяцев',type:'integer',required:false}
     ],{limit:numeric(a.credit.limit),mode:a.credit.grace.mode,days:String(a.credit.grace.days||a.credit.grace.months||'')},
     v=>commit('account.credit-settings',d=>setAccountPolicy(d,a.id,{
       financeType:'credit',credit:{...a.credit,limit:asAmount(v.limit),grace:grace(v)}
@@ -1608,7 +1608,7 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
       case 'credit-periods': return enter(name,{id:s.id});
       case 'credit-opening': return openingDebtForm(currentAccount(s.id));
       case 'account-primary': return commit('account.primary',d=>budget.setPrimaryAccount(d,id||s.id),redraw);
-      case 'account-new': return enter('account-type',{kind:'bank'});
+      case 'account-new': return enter('account-type');
       case 'account-transfer': return transferForm(s.id);
       case 'account-rename': return form('Название счёта',[text('name','Название')],{name:accountName(s.id)},
         v=>commit('account.rename',d=>{
