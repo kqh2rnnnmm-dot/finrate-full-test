@@ -2212,6 +2212,8 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
       enter(page,{month,query:'',tab:page==='categories'?'expense':'due',selected:[],...props});
     },
     page:()=>state()?.page,
+    navigationKey:()=>state(),
+    navigationDepth:()=>stack.length,
     resetNavigation(){stack=[];},
     suspendNavigation(){
       remember();

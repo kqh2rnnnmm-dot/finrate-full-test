@@ -1,3 +1,4 @@
+import {bindScreenNavigation} from './screen-navigation.mjs';
 import {closeAnimatedDialog,animatePopover,bindSelectPopovers,focusVisibleChoice,showCategoryActions} from './popovers.mjs';
 import {spendingRoom, isCredit} from './engine/credit.mjs';
 import {editAmount,normalizedAmount,validAmount,fitEntryMoney,fitFieldPlaceholder} from './amount-pad.mjs';
@@ -279,7 +280,13 @@ function chooseAccount(id){
 function getLeave(onDiscard){
   leave={from:route,onDiscard};move('unsaved');
 }
+let navigationBack=false;
+const navigation=bindScreenNavigation(host,()=>!busy&&!root.inert&&!!host.querySelector('.fr-back')&&!host.querySelector('[data-plan-drawer=open]'),()=>back());
 function back(){
+  navigationBack=true;
+  try{return backScreen();}finally{navigationBack=false;}
+}
+function backScreen(){
   if(busy)return;
   switch(route){
     case 'home': return;
@@ -606,7 +613,13 @@ const rotation=bindPhoneRotation(root,restoring=>{
   if(restoring)sections.layoutViewport();
 });
 
+let navigationDepth=0;
 function render(){
+  const depth=route==='section'?sections.navigationDepth():0;
+  const returning=navigationBack||route==='section'&&depth<navigationDepth;
+  navigationDepth=depth;
+  const savedNavigation=navigation.prepare(route==='section'?sections.navigationKey():route);
+
   const oldDrawer=host.querySelector('[data-plan-drawer]');
   if(oldDrawer&&currentDrawer)drawerStates.set(oldDrawer.dataset.drawerSurface,currentDrawer.snapshot());
   currentDrawer?.dispose();
@@ -675,6 +688,7 @@ function render(){
   if(route==='section')sections.restore();
   layoutScreen();
   if(route==='section')sections.restoreScroll();
+  navigation.show(savedNavigation,returning);
   if(route==='menu')host.querySelector('#fr-menu-panel').scrollTop=menuScroll;
   if(route==='category'){
     host.querySelector('[data-category-results]').scrollTop=categoryScroll;
@@ -909,18 +923,6 @@ root.addEventListener('click',event=>{
 root.addEventListener('pointerdown',event=>{
   if(route==='menu'&&!event.target.closest('.fr-menu-list,.fr-persistent-menu,.fr-back,.fr-update-banner'))closeMenu();
 });
-let touchStart=null;
-host.addEventListener('touchstart',event=>{
-  touchStart=route==='menu'&&event.touches.length===1?event.touches[0]:null;
-},{passive:true});
-host.addEventListener('touchend',event=>{
-  if(touchStart&&route==='menu'){
-    const end=event.changedTouches[0];
-    if(end&&end.clientX-touchStart.clientX>60&&end.clientX-touchStart.clientX>Math.abs(end.clientY-touchStart.clientY)*1.5)closeMenu();
-  }
-  touchStart=null;
-},{passive:false});
-
 document.addEventListener('pointerdown',()=>document.documentElement.removeAttribute('data-finrate-keyboard'),{capture:true});
 document.addEventListener('keydown',event=>{
   if(event.key==='Tab')document.documentElement.setAttribute('data-finrate-keyboard','');
