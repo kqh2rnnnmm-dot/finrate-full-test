@@ -766,6 +766,24 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
       ).join('')}</details>`:'')+ui.deleteButton('Удалить платёж','payment-delete',row.planId));
   }
 
+  function monthIncomeParts(d,month){
+    const categories=new Map();
+    for(const operation of d.operations){
+      if(operation.kind!=='income'||operation.cancelled||operation.pending||!operation.date.startsWith(month))continue;
+      const allocations=operation.allocations.length?operation.allocations:[{categoryId:null,amount:operation.amount}];
+      const amounts=new Map();
+      for(const allocation of allocations){
+        const id=budget.categoryRoot(d,allocation.categoryId)||'';
+        amounts.set(id,addSafe(amounts.get(id)||0,allocation.amount));
+      }
+      for(const [id,amount] of amounts){
+        if(!categories.has(id))categories.set(id,[]);
+        categories.get(id).push({...operation,amount,allocations:id?[{categoryId:id,amount}]:[]});
+      }
+    }
+    return categories;
+  }
+
   function render() {
     const s = state(), d = doc();
     if(s.dynamic==='credit-repay'){
@@ -785,7 +803,11 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
           receivedAgainstPlan:expected.reduce((total,row)=>addSafe(total,row.received),0),
           remaining:expected.reduce((total,row)=>addSafe(total,row.remaining),0)};
         const options={
-          familiar:used('summary'),categoriesOpen:s.categoriesOpen,accounts:d.accounts.some(a=>!a.archived),planned:expected.length>0,
+          incomeCategories:[...monthIncomeParts(d,s.month)].map(([id,rows])=>({
+            id,total:rows.reduce((sum,row)=>addSafe(sum,row.amount),0),name:currentCategory(id)?.name||'Без категории'
+          }))
+            .sort((a,b)=>b.total-a.total||a.name.localeCompare(b.name,'ru')),
+          incomeOpen:s.incomeOpen,familiar:used('summary'),categoriesOpen:s.categoriesOpen,accounts:d.accounts.some(a=>!a.archived),planned:expected.length>0,
           distributed:expected.length>0&&budget.distributionConfigured(d,s.month),
           goals:budget.savings(d).some(g=>!g.closed),hasSavings:budget.savings(d).length>0,
           includeSavings:!budget.budgetPreferences(d).excludeSavings,
@@ -795,6 +817,10 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
       }
       case 'trend': return trendScreen(d,s.month,todayMonth());
       case 'summary-category': return renderCategory(s,d);
+      case 'summary-income-category': {
+        const rows=monthIncomeParts(d,s.month).get(s.id)||[];
+        return list(currentCategory(s.id)?.name||'Без категории',operationRows(d,rows,'',s.id||undefined),'',ui.monthControl(s.month));
+      }
       case 'summary-history': {
         const rows=d.operations.filter(o=>o.date.startsWith(s.month));
         return list('Операции за месяц','<p class="fr-plan-period fr-month-detail-period">'+esc(monthLabel(s.month))+'</p>'+operationList(rows));
@@ -1369,9 +1395,11 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
       {filterAction:'payment-day',marked:new Set(occurrences.map(row=>row.date))});
     const rows=occurrences.filter(row=>!day||row.date===day)
       .map(row=>ui.ledgerRow(row.name,'payment-detail',row.id,row.amount,ui.small(dateText(row.date)))).join('');
-    return heading('Календарь платежей','',ui.plus('payment-new','Новый платёж'))+ui.monthControl(s.month)+
-      ui.body(`<div class="fr-section-calendar fu-date-calendar">${grid}</div>
-      <h2 class="fr-section-title">${day?dateText(day):'Платежи за месяц'}</h2>
+    return heading('Календарь платежей','',ui.plus('payment-new','Новый платёж'))+
+      `<div class="fr-section-calendar fu-date-calendar fr-payment-calendar">${ui.monthControl(s.month)}
+        <div data-calendar-swipe>${grid}</div></div>`+
+      ui.body(`<div class="fr-payment-calendar-list-title"><h2 class="fr-section-title">${day?dateText(day):'Платежи за месяц'}</h2>
+      ${day?`<button type="button" data-section-action="payment-day" data-id="${esc(day)}">Весь месяц</button>`:''}</div>
       ${rows||ui.empty(day?'На этот день платежей нет.':'В этом месяце платежей нет.')}`);
   }
 
@@ -1445,6 +1473,7 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
           if(dirty(s))return enter('discard',{onDiscard:()=>changeShareMonth(s,month)});
           return changeShareMonth(s,month);
         }
+        if(s.page==='payment-calendar')s.days={};
         s.month=month;s.scroll=0;s.selected=[];s.selection=undefined;return redraw();
       }
       case 'tab': remember();s.tab=id;s.scroll=0;s.selecting=false;s.selected=[];return redraw();
@@ -1474,6 +1503,7 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
       }
       case 'trend-summary': if(s.month)return enter('summary',{month:s.month});return;
       case 'summary-history': case 'summary-expenses': return enter(name,{month:s.month});
+      case 'summary-income-category':
       case 'summary-category': return enter(name,{id,month:s.month});
       case 'summary-category-more': return actionSheet(ui.actionButton('Изменить долю плана','summary-category-edit'),{trigger:control});
       case 'summary-category-edit': return openShare(s.id);
@@ -2126,6 +2156,21 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
     if(state().owner?.page==='reset-review')state().owner.backupStarted=true;
     localStorage.setItem(ledger.dataUsedKey,'1');
   });
+  let calendarSwipe;
+  host.addEventListener('pointerdown',event=>{
+    const grid=event.target.closest('[data-calendar-swipe]');
+    if(!grid||!event.isPrimary||event.button!==0)return;
+    calendarSwipe={id:event.pointerId,x:event.clientX,y:event.clientY,grid};
+  });
+  host.addEventListener('pointercancel',()=>{calendarSwipe=null;});
+  host.addEventListener('pointerup',event=>{
+    if(calendarSwipe?.id!==event.pointerId)return;
+    const {x,y,grid}=calendarSwipe;
+    calendarSwipe=null;
+    const distance=event.clientX-x;
+    if(!grid.isConnected||Math.abs(distance)<35||Math.abs(distance)<Math.abs(event.clientY-y)*1.4)return;
+    action('month',distance<0?'1':'-1');
+  });
   host.addEventListener('submit',event=>{
     if (!event.target.matches('[data-section-form]')) return;
     event.preventDefault();
@@ -2259,12 +2304,13 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
       }
       if (s.page==='summary') {
         fitSummaryMoney();
-        const categories=host.querySelector('.fr-summary-disclosure');
-        // Capture before entering a category, including a fast tap after opening the list.
-        categories?.addEventListener('click',event=>{
-          if(event.target.closest('[data-section-action]'))s.categoriesOpen=categories.open;
-        },true);
-        categories?.addEventListener('toggle',()=>{s.categoriesOpen=categories.open;});
+        for(const categories of host.querySelectorAll('[data-month-categories]')){
+          const rememberDisclosure=()=>{s[categories.dataset.monthCategories]=categories.open;};
+          categories.addEventListener('click',event=>{
+            if(event.target.closest('[data-section-action]'))rememberDisclosure();
+          },true);
+          categories.addEventListener('toggle',rememberDisclosure);
+        }
       }
       layoutCategoryIsland(host.querySelector('.fr-category-carousel'));
       fitAccountContent();

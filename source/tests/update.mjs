@@ -10,6 +10,7 @@ import {scope,serveFixture,fixture} from './fixture-server.mjs';
 
 const oldReleases={legacy:'0097d580584a6456f9ec9453d613bb17a420bbd2',published:'8fd14ef2dd5951069b03022751cf076738da8819',previous:'0a0fd28c7db8f2e50361b34ff4776f5a2d210cc6',test14:'0487f7493bfa057d0923c0b457d551f0019f84cf',test16:'dd315103da45e441441d4a8a041962a862c84fff',test19:'4fa47a49c806fea774ab2673a0344004fb7f40a3',test20:'fcb60ffaa2779cc0cad501a5a3a367007c2ece6e',test21:'1ad1c50a15057526f0087034b740f867681e97ed',test22:'1410b6f3df276814d1f9df35fdb603caf801e8e4',test23:'52fc54f52ca874df2303111c3f6ec02d134466ea'};
 oldReleases.test24=process.env.FINRATE_TEST24_COMMIT||'7dd23d21d27004a4b893dfc22b289d7b6bc010e1';
+oldReleases.test25='db3be085ad66f5dbbff4570df710877d77b059fe';
 const work=await mkdtemp(join(tmpdir(),'finrate-update-'));
 const results=process.env.FINRATE_UPDATE_SCREENSHOTS || 'verification/visual-patch';
 const readBuild=async path=>JSON.parse((await readFile(join(path,'sw.js'),'utf8')).match(/const build = (.*);/)[1]);
@@ -166,8 +167,25 @@ try{
   await page.getByText('Обновлено до '+B.release+' · '+B.id.slice(0,8),{exact:true}).waitFor();
   await coherent(page,B);
   await shot(page,'V11-update-applied');
+  const toast=page.locator('.fr-update-toast[data-visible=true]');
+  await toast.waitFor();
+  const toastBox=await toast.boundingBox();
+  const toastX=toastBox.x+toastBox.width/2;
+  const toastY=toastBox.y+toastBox.height/2;
+  await page.mouse.move(toastX,toastY);
+  await page.mouse.down();
+  await page.mouse.move(toastX,toastY-40,{steps:4});
+  await page.mouse.up();
+  await toast.waitFor({state:'hidden',timeout:800});
   await button(page,'Открыть меню').click();
   assert.match(await page.locator('.fr-version').innerText(),new RegExp(B.id.slice(0,8)));
+  await page.getByText('Настройки и помощь',{exact:true}).click();
+  await button(page,'Обновление приложения').click();
+  await page.getByText('У вас установлена актуальная версия.',{exact:true}).waitFor();
+  const banner=page.locator('.fr-update-banner');
+  assert.equal(await banner.getByRole('button',{name:'Позже',exact:true}).count(),0);
+  await banner.getByRole('button',{name:'Закрыть',exact:true}).click();
+  await banner.waitFor({state:'hidden'});
   await coherent(other,A);
   assert.match(await other.locator('output').innerText(),/8/);
   await button(other,'Обновить').click();
@@ -283,7 +301,7 @@ try{
   await upgradeCredit.close();
   console.log('PASS test.14 upgrade: balances, credit limits, debt and own funds are preserved');
 
-  for(const previousVersion of [16,19,20,21,22,23,24]){
+  for(const previousVersion of [16,19,20,21,22,23,24,25]){
     served='test'+previousVersion;
     const liveContext=await browser.newContext(options);
     const live=await liveContext.newPage();

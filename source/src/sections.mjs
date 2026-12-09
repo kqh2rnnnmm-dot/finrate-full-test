@@ -108,22 +108,28 @@ export function datedCard({amount,label,name,date,account,accountName,status,ton
   </div>`;
 }
 
-export function summary(month, budget, {familiar,distributed,hasSavings,includeSavings,categoriesOpen}) {
+export function summary(month, budget, {familiar,distributed,hasSavings,includeSavings,categoriesOpen,incomeOpen,incomeCategories}) {
   const categories=budget.categories.filter(c=>!c.savings&&(c.spent>0||distributed&&c.bps>0)).sort((a,b)=>b.spent-a.spent);
-  const categoryRows=categories.map(c=>`<div class="fr-summary-category"><div class="fr-category-tile-head">${categoryTileButton(
-      c,`data-section-action="summary-category" data-id="${esc(c.id)}"`,{detail:moneyLabel(c.spent)})}</div>
-      ${distributed&&(c.bps>0||c.spent>0)?budgetBar(c.plan,c.spent,c.funded)+small('План '+amountText(c.plan)):''}</div>`).join('');
-  return heading('Подробности месяца')+body(
+  const categoryRows=categories.map(c=>`<div class="fr-summary-category">${categoryTileButton(
+      c,`data-section-action="summary-category" data-id="${esc(c.id)}"`,{detail:moneyLabel(c.spent)+
+      (distributed&&(c.bps>0||c.spent>0)?'<span aria-hidden="true">'+budgetBar(c.plan,c.spent,c.funded)+'</span>'+small('План '+amountText(c.plan)):'')})}</div>`).join('');
+  const incomeRows=incomeCategories.map(c=>`<div class="fr-summary-category">${categoryTileButton(
+    c,`data-section-action="summary-income-category" data-id="${esc(c.id)}"`,{detail:moneyLabel(c.total)})}</div>`).join('');
+  const info=`<button type="button" class="fu-help-trigger fr-month-info" data-action="month-result-info" aria-label="Как считается итог" aria-haspopup="dialog">${icon('info')}</button>`;
+  return heading('Подробности месяца','',info)+body(
     `<p class="fr-plan-period fr-month-detail-period">${esc(monthText(new Date(month+'-15T12:00:00')))}</p>
     ${budget.hasFacts?`<div class="fr-drawer-totals fr-month-detail-totals">
-      <div><span>Доходы</span><strong class="fr-exact-money" data-drawer-money>${amountText(budget.income)}</strong></div>
       <div><span>Расходы</span><strong class="fr-exact-money" data-drawer-money>${amountText(budget.expense)}</strong></div>
+      <div><span>Доходы</span><strong class="fr-exact-money" data-drawer-money>${amountText(budget.income)}</strong></div>
     </div>`:'<p class="fr-no-operations">В этом месяце операций пока нет.</p>'}
-    <button type="button" class="fu-help-link fr-summary-help" data-action="month-result-info" aria-haspopup="dialog"><span class="fr-press-label">Как считается итог</span></button>
-    ${budget.hasFacts||distributed?`<details class="fr-summary-disclosure" ${categoriesOpen?'open':''}>
+    ${budget.hasFacts||distributed?`<details class="fr-summary-disclosure" data-month-categories="categoriesOpen" ${categoriesOpen?'open':''}>
       <summary>Расходы по категориям${icon('down')}</summary>
       ${categoryRows||empty('В этом месяце расходов пока нет.')}
     </details>`:''}
+    <details class="fr-summary-disclosure" data-month-categories="incomeOpen" ${incomeOpen?'open':''}>
+      <summary>Доходы по категориям${icon('down')}</summary>
+      ${incomeRows||empty('В этом месяце доходов пока нет.')}
+    </details>
     <dialog class="fr-info-dialog" aria-label="Результат месяца"><div class="fr-info-panel" tabindex="-1" autofocus><strong>Результат месяца</strong>
       <p>Все доходы за месяц минус все расходы за месяц. Остатки счетов и ожидаемые поступления считаются отдельно.</p>
       ${hasSavings?`<button type="button" class="fr-display-toggle" role="switch" aria-checked="${includeSavings}" data-section-action="toggle-savings">Включать накопления в доступную сумму<span aria-hidden="true"></span></button><p class="fr-create-error" role="status"></p>`:''}</div></dialog>`+

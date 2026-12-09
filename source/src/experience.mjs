@@ -41,7 +41,7 @@ export function homeScreen(document,today,demo) {
   const recent=recorded.reverse().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,3);
   const hasAccount=document.accounts.some(a=>!a.archived);
   const balance=hasAccount?drawerRow('accounts','Остатки на счетах',cash(availableMoney(document).actual)):
-    drawerRow('accounts','Счета и кошельки');
+    drawerRow('accounts','Создать первый счёт');
   const recentRows=recent.length?recentOperationRows(document,recent,null,{compact:true}):'';
   return `<header class="fr-header fr-home-header"><h1 class="fr-brand">FinRate</h1></header>
   <main class="fr-home-experience">
@@ -122,7 +122,7 @@ function planDrawer(document,today,month,to,incomes,bills) {
       ${cash(row.remaining)}
       <small>${row.kind==='income'?'Поступление':row.date<today?'Просрочено':'Платёж'}</small>
     </span></button>`).join('');
-  return drawer('plan','Ближайшие события',
+  return drawer('plan','Шторка раздела «План»',
     `<details class="fr-drawer-disclosure fr-plan-management">
       <summary>Управление планом${icon('down')}</summary>
       <div class="fr-plan-links">
@@ -131,6 +131,7 @@ function planDrawer(document,today,month,to,incomes,bills) {
         ${sectionLink('savings','Накопления','Цели и история накоплений','wallet')}
       </div>
     </details>
+    <h2 class="fr-plan-events-heading">Ближайшие события</h2>
     ${rows?'<div class="fr-drawer-list">'+rows+'</div>':'<p class="fr-plan-empty">Запланированные поступления и платежи появятся здесь.</p>'}`);
 }
 

@@ -96,7 +96,7 @@ function guideScreen(){
     inFlow=Boolean(flow);
   }
   const title=host.querySelector('.fr-header :is(.fr-title,.fr-brand)');
-  if(!topic||!title)return;
+  if(!topic||!title||title.closest('.fr-header').querySelector('.fr-month-info'))return;
   const auto=inFlow&&!seenGuidance.has(topic);
   const trigger=attachHelp(title,topic);
   layoutScreen();
@@ -533,7 +533,7 @@ function floatListControls(page){
 }
 function fitBottomIslands(page){
   const frame=page?.querySelector(':scope > .fr-section-form')||page;
-  const island=frame?.querySelector(':scope > :is(.fr-bottom-nav,.fr-action-islands,.fr-filter-actions,.fr-floating-history,.fr-primary:not([hidden]))');
+  const island=frame?.querySelector(':scope > :is(.fr-bottom-nav,.fr-action-islands,.fr-filter-actions,.fr-floating-history,.fr-payment-tab-island,.fr-primary:not([hidden]))');
   if(!island||getComputedStyle(island).position!=='absolute')return;
   const scroll=frame.querySelector(':scope > :is(.np-body,.fr-operation-list,.fr-payment-actions-list,.fr-review-body), :scope > .fr-accounts-browser > .np-body');
   if(!scroll)return;
@@ -548,8 +548,50 @@ function layoutScreen(){
   for(const header of host.querySelectorAll('.fr-header')){
     const title=header.querySelector('.fr-title');
     if(!title)continue;
+    const monthInfo=header.querySelector(':scope > .fr-month-info');
+    if(monthInfo){
+      const group=document.createElement('div');
+      group.className='fu-title-group';
+      title.before(group);
+      group.append(title,monthInfo);
+    }
+    header.classList.add('fr-centered-header');
+    const bounds=header.getBoundingClientRect();
+    const back=header.querySelector('.fr-back')?.getBoundingClientRect();
+    const actions=[...header.querySelectorAll(':scope > button:not(.fr-back,.fu-help-trigger)'),menuButton]
+      .map(button=>button.getBoundingClientRect()).filter(rect=>rect.width>0&&rect.left>bounds.left+bounds.width/2);
+    const left=back?.width?back.right+6:bounds.left+16;
+    const right=Math.min(bounds.right-16,...actions.map(rect=>rect.left-6));
+    header.style.setProperty('--fr-title-left',Math.max(0,left-bounds.left)+'px');
+    header.style.setProperty('--fr-title-right',Math.max(0,bounds.right-right)+'px');
+    const group=title.closest('.fu-title-group')||title;
+    const center=bounds.left+bounds.width/2;
+    const available=Math.max(0,right-left);
+    const centered=Math.max(0,2*Math.min(center-left,right-center));
+    const setWidth=width=>group.style.setProperty('--fr-title-max-width',width+'px');
     const lineHeight=parseFloat(getComputedStyle(title).lineHeight);
-    header.classList.toggle('fu-title-wrap',title.getBoundingClientRect().height>lineHeight+1);
+    setWidth(available);
+    const availableHeight=title.getBoundingClientRect().height;
+    // Allow two centered lines before using the asymmetric space beside the controls.
+    setWidth(centered);
+    const width=centered>0&&title.getBoundingClientRect().height<=Math.max(availableHeight,2*lineHeight)+0.5
+      ?centered:available;
+    setWidth(width);
+    const titleHeight=title.getBoundingClientRect().height;
+    if(group!==title){
+      const text=document.createRange();
+      text.selectNodeContents(title);
+      const longestLine=Math.max(0,...Array.from(text.getClientRects(),rect=>rect.width));
+      const chrome=group.getBoundingClientRect().width-title.getBoundingClientRect().width;
+      setWidth(Math.min(width,Math.ceil(longestLine+chrome+1)));
+      if(title.getBoundingClientRect().height>titleHeight+0.5)setWidth(width);
+    }
+    const room=Math.max(0,available-group.getBoundingClientRect().width)/2;
+    const offset=center-(left+right)/2;
+    group.style.setProperty('--fr-title-offset',Math.max(-room,Math.min(room,offset))+'px');
+    const wraps=titleHeight>lineHeight+1;
+    header.classList.toggle('fu-title-wrap',wraps);
+    header.style.setProperty('--fr-header-content-height',wraps?Math.max(96,Math.ceil(titleHeight+32))+'px':'80px');
   }
   const page=host.querySelector('.fr-payment-screen')||host.firstElementChild;
   floatListControls(page);
@@ -865,7 +907,7 @@ root.addEventListener('click',event=>{
   }
 },{capture:true});
 root.addEventListener('pointerdown',event=>{
-  if(route==='menu'&&!event.target.closest('.fr-menu-list,.fr-persistent-menu,.fr-back'))closeMenu();
+  if(route==='menu'&&!event.target.closest('.fr-menu-list,.fr-persistent-menu,.fr-back,.fr-update-banner'))closeMenu();
 });
 let touchStart=null;
 host.addEventListener('touchstart',event=>{
