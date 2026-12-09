@@ -238,23 +238,6 @@ try {
     await page.locator('[data-menu-group="Настройки и помощь"] > summary').click();
     await action('data-management').click();
     await checkTitle('Управление данными',{centered:true,withHelp:true});
-    await page.emulateMedia({reducedMotion:'no-preference'});
-    await button('Назад').click();
-    await page.waitForFunction(()=>document.querySelector('.fr-navigation-copy'));
-    assert.equal(await page.locator('.fr-navigation-copy').evaluate(el=>el.inert),true);
-    await page.locator('.fr-navigation-copy').waitFor({state:'detached'});
-    await action('data-management').click();
-    await page.locator('.fr-navigation-copy').waitFor({state:'detached'});
-    await page.locator('.fr-route-host').evaluate(host=>{
-      const fire=(type,x)=>host.dispatchEvent(new TouchEvent(type,{
-        bubbles:true,cancelable:true,touches:type==='touchend'?[]:[new Touch({identifier:1,target:host,clientX:x,clientY:300})],
-        changedTouches:[new Touch({identifier:1,target:host,clientX:x,clientY:300})]
-      }));
-      fire('touchstart',40);fire('touchmove',120);fire('touchend',160);
-    });
-    await page.getByRole('heading',{name:'Меню',exact:true}).waitFor();
-    await page.locator('.fr-navigation-copy').waitFor({state:'detached'});
-
     assert.ok(checked>20);
     await context.close();
     console.log('PASS',width,colorScheme,checked,'surfaces');

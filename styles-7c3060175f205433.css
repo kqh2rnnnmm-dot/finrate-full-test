@@ -2231,9 +2231,3 @@ html {background:var(--fr-mobile-theme)}
 #finrate .fr-centered-header .fu-title-group > .fu-help-trigger::before {
   content:"";position:absolute;inset:0 -4px 0 -14px;
 }
-
-/* Temporary inert copy for directional screen transitions. */
-#finrate .fr-route-host {overflow:hidden}
-#finrate .fr-route-host > .fr-navigation-copy {
-  position:absolute;inset:0;margin:0;pointer-events:none;
-}
