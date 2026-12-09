@@ -11,12 +11,15 @@ export function bindPlanDrawer(drawer,state) {
   const background=[...screen.children].filter(element=>element!==drawer&&!element.matches('.fr-bottom-nav'));
   for(const element of app.querySelectorAll('.fr-demo-strip,.fr-persistent-menu'))background.push(element);
   const nav=screen.querySelector('.fr-bottom-nav');
+  nav?.addEventListener('animationend',event=>{
+    if(event.animationName==='fr-drawer-tab-stretch')nav.removeAttribute('data-drawer-opening');
+  });
   const disclosures=[...body.querySelectorAll('details')];
   if(state?.level&&state.level!=='closed'){
     disclosures.forEach((panel,index)=>{panel.open=!!state.disclosures?.[index];});
   }
 
-  let level='closed',drag,bodyTouch,suppressClick=false;
+  let level='closed',drag,bodyTouch,closing,suppressClick=false;
   const isOpen=()=>level!=='closed';
   function dimensions() {
     const css=getComputedStyle(drawer);
@@ -27,7 +30,8 @@ export function bindPlanDrawer(drawer,state) {
     const natural=nav+handle.offsetHeight+title.offsetHeight+events.offsetHeight;
     const available=screen.getBoundingClientRect().bottom-app.getBoundingClientRect().top-bottom-safeTop-6;
     const full=Math.max(closed,available);
-    const middle=Math.max(closed,Math.min(natural,full,nav+Math.min(window.innerHeight*.54,390)));
+    const fits=natural<=full;
+    const middle=fits?natural:Math.max(closed,Math.min(full,nav+Math.min(window.innerHeight*.54,390)));
     return {closed,middle,full,canExpand:natural>middle+2&&full>middle+2};
   }
   function sizeDrawer(box) {
@@ -36,17 +40,39 @@ export function bindPlanDrawer(drawer,state) {
   }
   function setLevel(next,box=dimensions()) {
     if(next==='full'&&!box.canExpand)next='open';
-    if(next==='closed'){
-      disclosures.forEach(panel=>{panel.open=false;});
+    if(next==='closed'&&isOpen()){
+      const transition={};
+      closing=transition;
+      drawer.dataset.drawerClosing=level;
+      // Read the transitions after the gesture has released its inline sizing.
+      queueMicrotask(async()=>{
+        drawer.getBoundingClientRect();
+        await Promise.allSettled(drawer.getAnimations().map(animation=>animation.finished));
+        if(closing!==transition)return;
+        closing=null;
+        delete drawer.dataset.drawerClosing;
+        disclosures.forEach(panel=>{panel.open=false;});
+        body.scrollTop=0;
+        background.forEach(element=>{element.inert=false;});
+      });
+    }else if(next!=='closed'){
+      closing=null;
+      delete drawer.dataset.drawerClosing;
+      if(next!==level&&next!=='full')body.scrollTop=0;
     }
-    if(next!==level&&next!=='full')body.scrollTop=0;
+    const opening=!isOpen()&&next!=='closed'&&!drawer.classList.contains('is-restoring');
+    if(opening&&nav){
+      nav.removeAttribute('data-drawer-opening');
+      void nav.offsetWidth;
+      nav.setAttribute('data-drawer-opening','');
+    }else if(next==='closed')nav?.removeAttribute('data-drawer-opening');
     level=next;
     drawer.dataset.planDrawer=isOpen()?'open':'closed';
     drawer.dataset.drawerLevel=level;
     handle.setAttribute('aria-expanded',String(isOpen()));
     body.inert=!isOpen();
     title.setAttribute('aria-hidden',String(!isOpen()));
-    background.forEach(element=>{element.inert=isOpen();});
+    background.forEach(element=>{element.inert=isOpen()||!!closing;});
     body.setAttribute('aria-hidden',String(!isOpen()));
     sizeDrawer(box);
   }
@@ -101,6 +127,7 @@ export function bindPlanDrawer(drawer,state) {
     drawer.classList.add('is-dragging');
     drawer.style.setProperty('--fr-drag-height',height+'px');
     drawer.style.setProperty('--fr-drag-progress',String(progress));
+    nav?.style.setProperty('--fr-island-drag',String(progress));
   }
   function finish(gesture,y,commit) {
     if(!gesture.active)return;
@@ -112,6 +139,7 @@ export function bindPlanDrawer(drawer,state) {
     drawer.classList.remove('is-dragging');
     drawer.style.removeProperty('--fr-drag-height');
     drawer.style.removeProperty('--fr-drag-progress');
+    nav?.style.removeProperty('--fr-island-drag');
   }
 
   screen.addEventListener('pointerdown',event=>{
@@ -180,7 +208,10 @@ export function bindPlanDrawer(drawer,state) {
   }
   return {
     snapshot:()=>({level,scroll:body.scrollTop,disclosures:disclosures.map(panel=>panel.open)}),
-    dispose:()=>observation.disconnect(),
+    dispose(){
+      closing=null;
+      observation.disconnect();
+    },
     close(focus=true){
       if(!isOpen())return false;
       setLevel('closed');

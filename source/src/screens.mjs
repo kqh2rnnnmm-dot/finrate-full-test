@@ -45,16 +45,16 @@ export function drawer(surface,title,content) {
       <button type="button" class="fr-drawer-handle" aria-label="${esc(title)}" aria-expanded="false" aria-controls="${panelId}">
         <span class="fr-drawer-grip" aria-hidden="true"></span>
       </button>
-      <h2 class="fr-drawer-title${surface==='home'?' fr-visually-hidden':''}" aria-hidden="true">${esc(title)}</h2>
+      <h2 class="fr-drawer-title${surface!=='summary'?' fr-visually-hidden':''}" aria-hidden="true">${esc(title)}</h2>
     </div>
     <div class="fr-drawer-body" id="${panelId}" aria-hidden="true" inert><div class="fr-drawer-events">${content}</div></div>
   </section>`;
 }
 
 const groups=[
-  ['Учёт',[['Перевод','transfer'],['Счета и кошельки','accounts'],['Категории','categories']]],
+  ['Учёт',[['Счета и кошельки','accounts'],['Перевод','transfer'],['Категории','categories']]],
   ['Планы и отчёты',[['Платежи','payments'],['Планы доходов','income-plans'],['Накопления','savings']]],
-  ['Настройки и помощь',[['Управление данными','data-management'],['Знакомство с FinRate','help'],['Посмотреть на примере','demo-enter']]]
+  ['Настройки и помощь',[['Управление данными','data-management'],['Обновление приложения','app-update'],['Знакомство с FinRate','help'],['Посмотреть на примере','demo-enter']]]
 ];
 export function menu(open,demo,replay=false) {
   const sections=groups.map(([title,items])=>{
@@ -213,9 +213,9 @@ export function enteredMoney(buffer){
 
 export function budgetBar(plan,spent,funded=0) {
   const scale=Math.max(plan,spent,1);
-  return `<div class="fr-budget-bar fr-budget-bar--wide fr-category-meter ${spent>plan?'fr-meter-over':''}" role="img"
+  return `<span class="fr-budget-bar fr-budget-bar--wide fr-category-meter ${spent>plan?'fr-meter-over':''}" role="img"
     aria-label="План ${amountText(plan)}, расход ${amountText(spent)}"><span class="fr-meter-funding" style="width:${Math.min(plan,funded)/scale*100}%"></span>
-    <span class="fr-meter-spent" style="width:${Math.min(plan,spent)/scale*100}%"></span></div>`;
+    <span class="fr-meter-spent" style="width:${Math.min(plan,spent)/scale*100}%"></span></span>`;
 }
 const categoryControls = {
   operation:{action:'data-action',choice:'data-category',search:'data-search-category',menu:'category-create-menu',

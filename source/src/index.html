@@ -17,7 +17,13 @@
 </head>
 <body>
 <div id="finrate" data-build="__BUILD_ID__" data-release="__RELEASE__"><div class="fr-app">
-<div class="fr-update-banner" hidden><span role="status"></span><button type="button" hidden>Обновить</button></div>
+<section class="fr-update-banner" aria-labelledby="fr-update-title" hidden>
+  <h2 id="fr-update-title">Обновление FinRate</h2>
+  <p role="status"></p>
+  <ul hidden></ul>
+  <div class="fr-update-actions"><button type="button" data-update-later hidden>Позже</button><button type="button" data-update-apply hidden>Обновить</button></div>
+</section>
+<div class="fr-update-toast" role="status" hidden></div>
 <div class="fr-stage"><div class="fr-route-host" aria-live="off"><p class="fr-body">Открываем FinRate…</p></div>
 <button type="button" class="fr-menu fr-persistent-menu" aria-label="Открыть меню" aria-expanded="false" aria-controls="fr-menu-panel" hidden><span class="fr-menu-bars" aria-hidden="true"><span></span><span></span></span></button>
 <small class="fr-version"></small>

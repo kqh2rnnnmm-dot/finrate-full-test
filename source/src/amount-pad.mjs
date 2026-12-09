@@ -59,11 +59,19 @@ export function fitEntryMoney(element) {
     const style=getComputedStyle(element);
     const space=element.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-parseFloat(style.columnGap);
     if(space<=0)return;
-    const width=measure(input,input.value)+3;
-    const symbol=unit.hidden?0:measure(unit,'₽');
-    const scale=Math.min(1,space/(width+symbol));
-    if(scale<1)element.style.setProperty('--entry-font-size',Math.floor(parseFloat(getComputedStyle(input).fontSize)*scale*10)/10+'px');
-    input.style.width=Math.floor(Math.min(space-symbol*scale,width*scale))+'px';
+    // Use the rendered tabular digits and narrow spaces, just like the input.
+    const sample=document.createElement('span');
+    sample.className='fr-money-measure';
+    sample.textContent=input.value;
+    element.append(sample);
+    const allowance=6;
+    const width=sample.getBoundingClientRect().width+allowance;
+    const symbol=unit.getBoundingClientRect().width;
+    const scale=Math.min(1,(space-allowance)/(width+symbol-allowance));
+    if(scale>0&&scale<1)element.style.setProperty('--entry-font-size',Math.floor(parseFloat(getComputedStyle(input).fontSize)*scale*10)/10+'px');
+    const available=space-unit.getBoundingClientRect().width;
+    input.style.width=Math.min(Math.floor(available),Math.ceil(sample.getBoundingClientRect().width+allowance))+'px';
+    sample.remove();
     return;
   }
   const size=parseFloat(getComputedStyle(element).fontSize);
