@@ -310,8 +310,15 @@ html,body{margin:0;min-height:100%;background:var(--palette-1);overscroll-behavi
 #finrate .fr-section-panel>.fr-muted{margin:6px 0}
 #finrate [data-section-page] .fr-title{font-size:clamp(17px,5.6vw,22px);overflow-wrap:normal;min-width:0}
 #finrate [data-section-page] .fr-month{margin:0 0 8px;flex:none}
-#finrate [data-section-page] > .fr-month,#finrate .fr-payment-screen > .fr-month{margin-inline:24px}
-#finrate [data-section-page] .fr-month button{background:var(--panel);border-radius:var(--fr-radius)}
+#finrate :is(.fr-screen,.fr-payment-screen) > .fr-month {
+  flex:none;margin:0 var(--fr-side-gap) 8px;
+}
+#finrate :is(.fr-screen,.fr-payment-screen) > .fr-month button {
+  background:color-mix(in srgb,var(--panel) 90%,transparent);
+}
+#finrate :is(.fr-screen,.fr-payment-screen):has(> .fr-month, > .fr-fixed-month) > .fr-header {
+  height:calc(max(96px,var(--fr-header-content-height,80px)) + var(--fr-header-inset))!important;
+}
 #finrate [data-section-page] .np-money{font-size:clamp(14px,4.7vw,20px)}
 #finrate [data-section-page] .np-row>span{min-width:0;overflow-wrap:normal}
 #finrate .fr-section-form{display:flex;flex:1;min-height:0;flex-direction:column}
@@ -333,8 +340,15 @@ html,body{margin:0;min-height:100%;background:var(--palette-1);overscroll-behavi
 #finrate .fr-share-panel{padding:2px 0 16px;background:transparent;border-radius:0;border-bottom:1px solid var(--line)}
 #finrate .fr-share-values{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #finrate .fr-share-values small{color:var(--dim);font-size:15px}
-#finrate .fr-share-field{display:inline-flex;align-items:center;gap:4px;padding:0 8px;background:var(--panel);border-radius:var(--fr-radius)}
-#finrate .fr-share-field input{width:5.6ch;min-height:44px;border:0;background:none;color:inherit;text-align:right;font-size:16px}
+#finrate .fr-share-field {
+  display:inline-flex;align-items:center;flex:none;gap:4px;padding:0 9px;
+  background:var(--panel);border-radius:var(--fr-radius);font-variant-numeric:tabular-nums;
+}
+#finrate .fr-share-field input {
+  box-sizing:content-box;inline-size:7ch;min-height:44px;padding:0 4px;
+  border:0;background:none;color:inherit;text-align:end;font-size:16px;
+  font-variant-numeric:inherit;
+}
 #finrate [data-share-slider]{width:100%;height:32px;margin:8px 0 0;accent-color:var(--palette-40)}
 #finrate .fr-share-totals [data-share-error]:empty,#finrate .fr-section-error:empty{display:none}
 #finrate .fr-section-error{margin:0 24px}
@@ -411,11 +425,19 @@ html,body{margin:0;min-height:100%;background:var(--palette-1);overscroll-behavi
 #finrate .fr-share-panel{min-width:0;padding:8px 0 18px;border:0}
 #finrate .fr-share-panel .np-link>span>.fr-section-name{white-space:normal;overflow-wrap:normal}
 #finrate .fr-share-values{margin:8px 0 4px}
-#finrate .fr-share-field{max-width:104px;padding:0 9px;border-radius:var(--fr-radius)}
 #finrate .fr-share-caption{margin:8px 0 4px;color:var(--dim);font-size:14px}
 #finrate .fr-share-caption small{font-size:inherit;white-space:nowrap}
 #finrate .fr-share-panel input[type=range]{display:block;box-sizing:border-box;margin-inline:0}
-#finrate .fr-share-month{margin:0 24px 8px;text-align:center;color:var(--dim)}
+#finrate .fr-share-minimum,#finrate .fr-share-extra,#finrate .fr-payment-category-hint{color:var(--dim);font-size:.875rem;line-height:1.4}
+#finrate .fr-share-minimum summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;list-style:none;cursor:pointer}
+#finrate .fr-share-minimum summary::-webkit-details-marker{display:none}
+#finrate .fr-share-minimum summary svg{width:16px;height:16px;flex:none}
+#finrate .fr-share-minimum[open] summary svg{transform:rotate(180deg)}
+#finrate .fr-share-minimum ul{margin:0;padding:0;list-style:none}
+#finrate .fr-share-minimum li{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:6px 0}
+#finrate .fr-share-minimum li small{display:block;color:var(--dim)}
+#finrate .fr-share-extra,#finrate .fr-payment-category-hint{margin:4px 0 0}
+#finrate .fr-share-extra:empty{display:none}
 #finrate .fr-summary-category-body .fr-section-panel .np-row:first-child .np-money{font-size:24px}
 #finrate .fr-summary-category-body .fr-section-panel .fr-budget-bar{margin:10px 0 0}
 #finrate .fr-screen:has([data-share-room]) .fr-title{font-size:19px;line-height:1.18}
@@ -425,7 +447,8 @@ html,body{margin:0;min-height:100%;background:var(--palette-1);overscroll-behavi
 #finrate .fr-category-group-heading{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:8px}
 #finrate .fr-category-group-main{padding:14px 0;min-width:0;text-align:left;border:0;background:transparent;font-size:18px;line-height:1.35}
 #finrate .fr-category-group-main strong{display:block;overflow-wrap:normal}
-#finrate .fr-category-metrics{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:4px}
+#finrate .fr-category-metrics{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 12px;margin-top:4px}
+#finrate .fr-category-metrics .fr-muted {white-space:nowrap;font-variant-numeric:tabular-nums}
 #finrate .fr-category-fold{height:44px;border:0;background:transparent;color:var(--dim);display:grid;place-items:center}
 #finrate .fr-category-fold svg{width:18px;height:18px}
 #finrate .fr-category-fold[aria-expanded=true] svg{transform:rotate(180deg)}
@@ -473,7 +496,6 @@ html,body{margin:0;min-height:100%;background:var(--palette-1);overscroll-behavi
 #finrate .fr-income-occurrences h2{margin:0;font-size:15px;font-weight:var(--weight-medium);color:var(--dim)}
 #finrate .fr-unsaved-actions .fr-primary,#finrate .fr-unsaved-actions .fr-unsaved-discard{width:100%;margin:0;min-height:56px}
 
-#finrate [data-section-page] .fr-month-title{text-transform:none}
 
 /* Keep the first number on summary and detail screens visually primary. */
 #finrate .fr-amount-overview{padding:12px 0 18px}
@@ -581,7 +603,7 @@ html,body{margin:0;min-height:100%;background:var(--palette-1);overscroll-behavi
 #finrate .fr-month-result button svg{width:17px;height:17px}
 #finrate [data-section-page] .fr-month-result>.np-money{font-size:clamp(28px,7.6vw,34px);line-height:1.12;white-space:normal;overflow-wrap:normal}
 #finrate [data-section-page] .fr-month-result>.fr-result-long{font-size:clamp(17px,5.4vw,24px)}
-#finrate .fr-summary-more{min-width:48px;min-height:44px;padding:0 9px;border:0;border-radius:var(--fr-radius);background:var(--fr-more-fill);color:var(--ink);font:inherit;font-weight:var(--weight-medium)}
+#finrate .fr-summary-more{min-width:48px;min-height:44px;padding:0 9px;border:0;border-radius:var(--fr-radius);background:var(--panel);color:var(--ink);font:inherit;font-weight:var(--weight-medium)}
 #finrate .fr-info-dialog{position:fixed;inset:0;margin:auto;width:min(340px,calc(100% - 48px));height:fit-content;max-height:calc(var(--fr-viewport-height) - 48px - var(--fr-viewport-top) - var(--fr-viewport-bottom));padding:0;border:0;border-radius:var(--fr-radius);background:var(--panel);color:var(--ink);overflow:auto}
 #finrate .fr-info-dialog::backdrop{background:#0004;touch-action:none}
 #finrate .fr-info-panel{padding:20px;outline:none}
@@ -656,7 +678,7 @@ html,body{margin:0;min-height:100%;background:var(--palette-1);overscroll-behavi
 #finrate .fr-more-island{
   display:grid;place-items:center;align-self:end;pointer-events:auto;
   width:var(--fr-more-width);height:var(--fr-more-height);margin:0;padding:0;border:0;
-  border-radius:var(--fr-radius);background:var(--fr-more-fill);color:var(--ink);box-shadow:0 4px 16px var(--palette-19);
+  border-radius:var(--fr-radius);background:var(--panel);color:var(--ink);box-shadow:0 4px 16px var(--palette-19);
   font-size:var(--menu-size);font-weight:var(--menu-weight);line-height:var(--menu-leading);
   transition:filter 140ms ease;
 }
@@ -698,7 +720,7 @@ html,body{margin:0;min-height:100%;background:var(--palette-1);overscroll-behavi
 #finrate .fr-recent-operation small{display:block;color:var(--dim);font-size:14px;margin-top:2px}
 #finrate .fr-recent-operation strong{font-size:16px;white-space:nowrap}
 #finrate .fr-account-history-rows .fr-operation-amount{font-size:16px;font-weight:var(--weight-medium)}
-#finrate .fr-account-history-rows .fr-operation-date,#finrate .fr-account-history-rows .fr-operation-account{font-size:15px}
+#finrate .fr-account-history-rows .fr-operation-account{font-size:15px}
 #finrate .fr-account-history-rows .fr-operation-category{font-size:17px}
 #finrate [aria-label="Настройки сводки"] svg{filter:none}
 #finrate .fr-select-field{position:relative}
@@ -777,10 +799,9 @@ html,body{margin:0;min-height:100%;background:var(--palette-1);overscroll-behavi
 #finrate .fr-funds-warning strong {font-size:20px;color:var(--red);overflow-wrap:normal}
 #finrate .fr-funds-warning p {margin:5px 0 0}
 #finrate .fr-funds-warning button {margin:10px 0 0;background:var(--panel);color:var(--palette-12)}
-#finrate .fr-operation-list .fr-operation-date,
-#finrate .fr-account-history-rows .fr-operation-date {
+#finrate .fr-operation-date {
   margin:10px 0 4px;padding:8px 12px;border-radius:var(--fr-radius);
-  background:var(--soft);font-size:17px;line-height:1.25;font-weight:var(--weight-medium);
+  background:var(--soft);font-size:18px;line-height:1.25;font-weight:var(--weight-medium);
 }
 #finrate .fr-operation-row .fr-operation-amount {
   font-size:clamp(17px,5.5vw,22px);font-weight:var(--weight-strong);white-space:nowrap;
@@ -1028,7 +1049,7 @@ html,body{margin:0;min-height:100%;background:var(--palette-1);overscroll-behavi
   position:relative; inset:auto; z-index:4; background:transparent; pointer-events:none; isolation:isolate; transform:translateZ(0);
 }
 #finrate .fu-underlap > .fr-header :is(button,[data-full-name]) {pointer-events:auto}
-#finrate .fu-underlap > :is(.fr-toolbar,.fr-month,.fr-payment-actions-search) {
+#finrate .fu-underlap > :is(.fr-toolbar,.fr-month,.fr-fixed-month,.fr-payment-actions-search) {
   position:relative; inset:auto; z-index:3; flex-shrink:0;
 }
 #finrate .fr-screen.fu-underlap > .fu-underlap-body {
@@ -1090,7 +1111,6 @@ html,body{margin:0;min-height:100%;background:var(--palette-1);overscroll-behavi
   -webkit-mask-image:none;mask-image:none;background:transparent;
 }
 #finrate .fu-underlap > :is(.fr-section-tabs,.fr-section-calendar) {position:relative;z-index:3}
-#finrate .fr-summary-details h2 {margin:0 0 8px;text-align:center;font-size:18px}
 #finrate .fr-summary-group {padding:10px 0}
 #finrate .fr-summary-group + .fr-summary-group {border-top:1px solid var(--line)}
 #finrate .fr-summary-group > .np-link {padding-block:9px}
@@ -1347,14 +1367,16 @@ html {background:var(--fr-mobile-theme)}
 #finrate .fr-demo-strip button {border:0;background:transparent;padding:0 5px;min-height:44px;color:inherit;font-weight:var(--weight-strong);font-size:.88rem}
 #finrate .fr-plan-experience {
   display:flex;flex-direction:column;gap:var(--fr-block-gap);padding:12px var(--fr-side-gap);
-  transition:opacity 220ms ease;
+}
+#finrate [data-core]:has(> .fr-plan-drawer) > .fr-persistent-menu {z-index:4}
+#finrate [data-core]:has(> .fr-plan-drawer) > :is(.fr-header,.fr-month,.fr-fixed-month,.np-body,.fr-persistent-menu) {
+  transition:opacity 180ms ease-out;
 }
 #finrate [data-core]:has(>.fr-plan-drawer:is([data-plan-drawer=open],.is-dragging))
-  > :is(.fr-header,.fr-plan-experience,.fr-home-experience,.fr-month,.np-body) {
+  > :is(.fr-header,.fr-month,.fr-fixed-month,.np-body,.fr-persistent-menu) {
   opacity:.56;
 }
 #finrate .fr-plan-experience > * {flex:none}
-#finrate .fr-plan-period {color:var(--dim);text-transform:capitalize;font-size:.93rem;margin:0}
 #finrate .fr-plan-totals, #finrate .fr-summary-facts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--fr-item-gap)}
 #finrate .fr-plan-totals > div, #finrate .fr-summary-facts .np-link {
   display:grid;gap:6px;align-content:center;min-height:84px;min-width:0;text-align:left;
@@ -1362,11 +1384,10 @@ html {background:var(--fr-mobile-theme)}
 }
 #finrate .fr-plan-totals > div > span, #finrate .fr-summary-facts .fr-section-name {font-size:.85rem;color:var(--dim);font-weight:var(--weight-medium);line-height:1.3}
 #finrate .fr-plan-totals strong, #finrate .fr-summary-facts strong {font-size:var(--entry-font-size,clamp(16px,5.1vw,21px));line-height:1.25;font-weight:var(--weight-strong)}
-#finrate .fr-plan-totals > div {align-content:start;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(2.6rem,auto) auto 1fr}
-#finrate .fr-plan-progress {align-self:end;min-width:0}
-#finrate .fr-plan-progress .fr-goal-meter {height:5px;margin:3px 0 6px}
-#finrate .fr-plan-progress small {display:grid;gap:2px;color:var(--dim);line-height:1.3}
-#finrate .fr-plan-progress .fr-exact-money {font-size:var(--entry-font-size,.75rem)}
+#finrate .fr-plan-totals > div {align-content:start;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(2.25em,auto) 1.75rem auto auto}
+#finrate .fr-plan-totals strong {align-self:center}
+#finrate .fr-plan-totals .fr-goal-meter {height:5px;margin:0}
+#finrate .fr-plan-progress {display:grid;gap:2px;min-width:0;color:var(--dim);font-size:.8rem;line-height:1.3}
 #finrate :is(.fr-plan-savings,.fr-plan-overdue) {
   display:grid;grid-template-columns:minmax(0,1fr) minmax(0,47%);align-items:center;gap:8px;
   padding:12px;border-radius:var(--fr-radius);background:var(--panel);
@@ -1386,6 +1407,38 @@ html {background:var(--fr-mobile-theme)}
 #finrate .fr-summary-trend svg {width:20px;height:20px}
 #finrate .fr-plan-empty {margin:0;padding:4px 0;font-size:.92rem;line-height:1.5;color:var(--dim)}
 #finrate .fr-plan-management {margin-bottom:8px}
+#finrate .fr-plan-settings h2 {margin:0 0 4px;font-size:1.15rem;text-align:center}
+#finrate .fr-category-context h2 {margin:0 0 4px;font-size:1.15rem;text-align:center;overflow-wrap:normal}
+#finrate .fr-category-context .fr-category-nest-unavailable:not([data-dialog-primary]) {color:var(--dim)}
+#finrate .fr-category-nest-reason [data-dialog-primary] {
+  margin:16px 0 0;color:var(--palette-12);background:var(--palette-11);
+}
+#finrate [data-category] {-webkit-touch-callout:none;user-select:none;touch-action:pan-y}
+#finrate .fr-category-parent-field {display:grid;gap:6px;color:var(--ink)}
+#finrate .fr-category-parent-field select {
+  min-width:0;width:100%;min-height:48px;padding:8px 12px;border:0;border-radius:var(--fr-radius);
+  color:var(--ink);background:var(--panel);font:inherit;
+}
+#finrate .fr-plan-settings-item > summary {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  min-height:48px;padding:8px 14px;border-radius:var(--fr-radius);
+  background:var(--panel);list-style:none;cursor:pointer;font-weight:var(--weight-medium);
+}
+#finrate .fr-plan-settings-item > summary::-webkit-details-marker {display:none}
+#finrate .fr-plan-settings-item > summary small {display:block;color:var(--dim);font-size:.8rem}
+#finrate .fr-plan-settings-item > summary svg {width:18px;height:18px;flex:none}
+#finrate .fr-plan-settings-item[open] > summary svg {transform:rotate(180deg)}
+#finrate .fr-plan-order-options {display:grid;gap:6px;margin:6px 0 0 10px}
+#finrate .fr-bottom-nav [data-action=tab-plan] {-webkit-touch-callout:none;user-select:none}
+#finrate .fr-bottom-nav [data-action=tab-plan] svg {transition:transform 150ms ease}
+#finrate .fr-bottom-nav [data-tab-holding] svg {transform:scale(.88)}
+@media (prefers-reduced-motion:reduce) {
+  #finrate .fr-bottom-nav [data-action=tab-plan] svg {transition:none;transform:none}
+}
+#finrate .fr-plan-order-options .fr-selection-choice {display:flex;justify-content:space-between;align-items:center}
+#finrate .fr-plan-order-options .fr-selection-choice svg {width:20px;height:20px;visibility:hidden}
+#finrate .fr-plan-order-options .fr-selection-choice[aria-pressed=true] {background:var(--palette-11);color:var(--palette-12)}
+#finrate .fr-plan-order-options .fr-selection-choice[aria-pressed=true] svg {visibility:visible}
 #finrate .fr-plan-links {border-radius:var(--fr-radius);overflow:hidden;background:var(--panel)}
 #finrate .fr-plan-links .fr-experience-link {border-radius:var(--fr-radius);background:transparent}
 #finrate .fr-plan-links .fr-experience-link + .fr-experience-link {border-top:1px solid var(--line)}
@@ -1397,7 +1450,6 @@ html {background:var(--fr-mobile-theme)}
   #finrate .fr-plan-links .fr-experience-link {min-height:54px;padding-block:6px;gap:8px}
 }
 #finrate .fr-stage:has(.fr-plan-drawer:is([data-plan-drawer=open],[data-drawer-closing])) {z-index:6}
-#finrate .fr-stage:has(.fr-plan-drawer:is([data-plan-drawer=open],[data-drawer-closing],.is-dragging)) > .fr-route-host {z-index:31}
 #finrate .fr-plan-drawer {
   --fr-drawer-size:var(--fr-nav-height);
   --fr-drawer-progress:0;
@@ -1419,9 +1471,11 @@ html {background:var(--fr-mobile-theme)}
   content:"";position:absolute;inset:0;z-index:5;border-radius:inherit;
   background:var(--panel);pointer-events:none;
 }
-#finrate .fr-drawer-header {position:relative;flex:none;z-index:7;pointer-events:none}
+#finrate .fr-drawer-header {position:relative;flex:none;pointer-events:none}
+#finrate .fr-drawer-title {position:relative;z-index:5;transition:opacity 125ms ease}
+#finrate [data-plan-drawer=closed] .fr-drawer-title {opacity:0}
 #finrate .fr-drawer-handle {
-  display:block;position:relative;width:64px;height:var(--fr-drawer-handle-height);
+  display:block;position:relative;z-index:7;width:64px;height:var(--fr-drawer-handle-height);
   margin-inline:auto;pointer-events:auto;
   padding:0;border:0;background:transparent;
   touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;
@@ -1455,7 +1509,8 @@ html {background:var(--fr-mobile-theme)}
 }
 #finrate .fr-screen[data-core]:has(> .fr-plan-drawer) > .fr-bottom-nav button {pointer-events:auto}
 @media (prefers-reduced-motion:reduce) {
-  #finrate :is(.fr-plan-drawer,.fr-plan-experience,.fr-drawer-body) {transition:none}
+  #finrate :is(.fr-plan-drawer,.fr-plan-experience,.fr-drawer-body,.fr-drawer-title),
+  #finrate [data-core]:has(> .fr-plan-drawer) > :is(.fr-header,.fr-month,.fr-fixed-month,.np-body,.fr-persistent-menu) {transition:none}
 }
 #finrate .fr-drawer-caption {
   display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
@@ -1495,7 +1550,6 @@ html {background:var(--fr-mobile-theme)}
 #finrate .fr-drawer-totals [data-drawer-money] {font-size:var(--entry-font-size,clamp(.94rem,4.7cqw,1.25rem))}
 #finrate .fr-drawer-caption [data-drawer-money] {font-size:var(--entry-font-size,clamp(.96rem,3.8vw,1.22rem))}
 #finrate .fr-deadline [data-drawer-money] {font-size:var(--entry-font-size,clamp(.8rem,3.8cqw,1rem))}
-#finrate .fr-month-detail-period {margin:0 0 12px}
 #finrate .fr-month-detail-totals {padding-inline:10px}
 #finrate .fr-trend-selected {text-transform:capitalize}
 #finrate .fr-trend-selected [data-drawer-money] {font-size:var(--entry-font-size,1rem)}
@@ -1526,6 +1580,7 @@ html {background:var(--fr-mobile-theme)}
   display:grid;gap:3px;min-width:0;overflow-wrap:normal;
 }
 #finrate .fr-deadline-total {justify-items:end;text-align:right}
+#finrate .fr-deadline-total small {max-width:min(36vw,135px);overflow-wrap:normal}
 #finrate .fr-deadline :is(time,small) {color:var(--dim);font-size:.77rem;line-height:1.25}
 #finrate .fr-deadline strong {font-size:.9rem;line-height:1.3}
 #finrate .fr-deadline .fr-exact-money {max-width:min(36vw,135px);font-size:clamp(.8rem,3.8cqw,1rem)}
@@ -1873,7 +1928,15 @@ html {background:var(--fr-mobile-theme)}
   font-size:var(--menu-size);font-weight:var(--weight-medium);text-align:left;
 }
 #finrate .fr-category-group-trigger svg {flex:none;color:var(--palette-12)}
-#finrate .fr-review-category-path {overflow-wrap:anywhere}
+#finrate .fr-review-category-path {display:block;white-space:normal;overflow-wrap:normal}
+#finrate .fr-category-line {
+  display:block;min-width:0;max-width:100%;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+#finrate :is(.fr-category-views .fr-selection-choice,[data-section-action=form-category-open]) > span {
+  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+#finrate [data-section-action=form-category-open] > svg {flex:none}
 #finrate .fr-screen[data-screen=filter-picker] > .fr-primary {z-index:5}
 .fr-review-first-help .fu-help-head {padding:17px 18px 0}
 .fr-review-first-help .fu-help-body {padding:0 18px 12px}
@@ -1988,7 +2051,7 @@ html {background:var(--fr-mobile-theme)}
 :root {
   --fr-meter-fill:#185890;
   --fr-category-spent:#646972;
-  --fr-meter-funding:#90afd1;
+  --fr-meter-funding:#769cc8;
   --fr-meter-track:#dce5f0;
   --fr-more-fill:#d9e1ec;
   --fr-category-surface:#e8edf3;
@@ -1997,7 +2060,7 @@ html {background:var(--fr-mobile-theme)}
   :root {
     --fr-meter-fill:#9bc8fb;
     --fr-category-spent:#c8cbd1;
-    --fr-meter-funding:#5e83ad;
+    --fr-meter-funding:#7298c2;
     --fr-meter-track:#343e4e;
     --fr-more-fill:#414e61;
     --fr-category-surface:#303946;
@@ -2007,12 +2070,8 @@ html {background:var(--fr-mobile-theme)}
 #finrate .fr-budget-bar > span:not([class]) {background:var(--fr-meter-fill)}
 #finrate .fr-goal-meter::-webkit-progress-bar {background:var(--fr-meter-track)}
 #finrate .fr-category-records {margin-block:14px}
-#finrate .fr-category-records .fr-operation-date {
-  background:var(--soft);border-radius:var(--fr-radius);padding:7px 12px;
-  margin-block:10px 4px;font-size:16px;font-weight:var(--weight-medium);
-}
 #finrate .fr-category-views .fr-selection-choice,
-#finrate .fr-category-browser .fr-category-tile-head {background:var(--fr-category-surface)}
+#finrate .fr-category-browser .fr-category-tile-head {background:var(--panel)}
 #finrate .fr-category-views .fr-selection-choice[aria-pressed=true] {background:var(--palette-11)}
 #finrate .fr-category-views {margin-top:12px}
 #finrate .fr-category-views .fr-selection-choice {min-height:44px}
@@ -2164,8 +2223,11 @@ html {background:var(--fr-mobile-theme)}
   }
 }
 #finrate [data-drawer-surface=plan] .fr-drawer-title {min-height:0;padding:0}
-#finrate .fr-plan-management > summary {
+#finrate .fr-drawer-disclosure > summary {
   border-radius:var(--fr-radius);background:var(--soft);padding:12px 14px;
+}
+#finrate .fr-choice-list > .fr-drawer-disclosure {
+  border-top:0;margin-top:8px;
 }
 #finrate .fr-plan-links {
   display:grid;grid-auto-rows:1fr;gap:8px;margin-top:8px;background:none;
@@ -2193,7 +2255,6 @@ html {background:var(--fr-mobile-theme)}
 #finrate .fr-summary-disclosure > summary {
   padding:12px 14px;border-radius:var(--fr-radius);background:var(--soft);
 }
-#finrate .fr-month-detail-period {text-align:center;font-size:1.25rem;font-weight:var(--weight-medium)}
 #finrate .fr-month-detail-totals {padding-inline:0}
 #finrate .fr-month-detail-totals > :last-child {text-align:end}
 
@@ -2222,7 +2283,7 @@ html {background:var(--fr-mobile-theme)}
 }
 #finrate .fr-centered-header > .fu-title-group {display:flex;align-items:center;gap:4px}
 #finrate .fr-screen .fr-centered-header .fr-title {
-  padding-inline:0;margin-inline:0;white-space:normal;overflow-wrap:anywhere;text-align:center;
+  padding-inline:0;margin-inline:0;white-space:normal;overflow-wrap:normal;text-align:center;
 }
 #finrate .fr-centered-header .fu-title-group > .fu-help-trigger {
   position:relative;inset:auto;transform:none;flex:none;width:26px;height:44px;
@@ -2230,4 +2291,181 @@ html {background:var(--fr-mobile-theme)}
 }
 #finrate .fr-centered-header .fu-title-group > .fu-help-trigger::before {
   content:"";position:absolute;inset:0 -4px 0 -14px;
+}
+
+#finrate .fr-form-field-wrap{display:contents}
+#finrate .fu-action-sheet.fu-validation-sheet {
+  position:fixed;inset:0 0 auto;touch-action:none;gap:12px;
+}
+#finrate .fu-validation-sheet > h2 {
+  margin:0;padding:4px 0;color:var(--red);font-size:clamp(18px,5vw,23px);line-height:1.2;
+}
+#finrate .fr-screen:has(> .fu-validation-sheet[open]) {
+  padding-top:var(--fr-validation-clearance,0px);
+}
+#finrate .fu-action-sheet[open][style*="--fr-validation-clearance"] {
+  max-block-size:calc(var(--fr-viewport-height) - var(--fr-validation-clearance,56px));
+}
+#finrate .fu-action-sheet :is([data-sheet-close],[data-context-close][data-dialog-primary]),
+#finrate .fu-date-calendar [data-date-close] {
+  color:var(--bg);background:var(--ink);
+}
+#finrate .fr-section-nav {
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  min-height:48px;width:100%;margin-top:12px;padding:8px 12px;
+  background:var(--panel);box-shadow:0 2px 9px var(--palette-19);border:0;border-radius:var(--fr-radius);
+  font-size:1rem;font-weight:var(--weight-medium);text-align:start;
+}
+#finrate :is(.fr-section-nav,.fu-date-trigger) > svg {
+  width:18px;height:18px;flex:none;color:var(--dim);
+}
+#finrate .fu-date-trigger {
+  grid-template-columns:minmax(0,1fr) 18px;column-gap:8px;
+  justify-items:start;text-align:start;
+}
+#finrate :is(.fr-selection-choice:not(.fr-plan-order-options *),.fr-tile-choice,
+  .fr-form-account,.fr-account-choice,.fu-no-account,.fr-repay-choice,.fr-ledger-row,.fr-select-popover button)[aria-pressed] {
+  position:relative;padding-inline-end:44px;
+}
+#finrate :is(.fr-selection-choice:not(.fr-plan-order-options *),.fr-tile-choice,
+  .fr-form-account,.fr-account-choice,.fu-no-account,.fr-repay-choice,.fr-ledger-row,.fr-select-popover button)[aria-pressed=true]::after {
+  content:"";position:absolute;inset-inline-end:14px;inset-block-start:50%;transform:translateY(-50%);
+  inline-size:20px;block-size:20px;pointer-events:none;background:var(--palette-12);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m5 12 4 4L19 6' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m5 12 4 4L19 6' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+#finrate .fr-app {
+  --fr-input-well:inset 0 0 0 1px var(--line),inset 0 2px 7px var(--palette-19);
+}
+#finrate :is(.fr-input,.fr-note-textarea,.fr-category-search input,.fr-share-field,
+  .fr-section-field.fu-money-field,.fr-section-field.fu-field > input:is([type=text],[type=number],[type=password])):not([readonly]) {
+  box-shadow:var(--fr-input-well);
+}
+#finrate :is(.fr-input,.fr-note-textarea,.fr-category-search input,.fr-share-field,
+  .fr-section-field.fu-money-field,.fr-section-field.fu-field > input:is([type=text],[type=number],[type=password])):focus-within:not([readonly]) {
+  box-shadow:inset 0 0 0 1px var(--palette-12),var(--fr-input-well);
+}
+#finrate [data-missing-required],
+#finrate .fr-section-field.fu-money-field:has([data-missing-required]) {
+  outline:2px solid var(--red);outline-offset:-2px;
+}
+#finrate .fr-experience-link[data-action=plan-distribution] {
+  grid-template-columns:minmax(0,1fr) auto;
+}
+#finrate .fr-screen .fr-centered-header .fr-distribution-title {
+  font-size:clamp(17px,5vw,22px);overflow-wrap:normal;
+}
+#finrate .fr-distribution-body {padding-bottom:var(--island-space)}
+#finrate .fr-share-totals .np-row {
+  display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:12px;align-items:center;
+}
+#finrate .fr-share-totals .np-money {font-variant-numeric:tabular-nums}
+#finrate .fr-share-totals .fr-share-basis {min-height:3.2em;margin-top:6px;padding-block:4px}
+#finrate .fr-share-totals > .fr-share-progress-label {margin:3px 0 5px}
+#finrate .fr-share-progress {margin-bottom:4px}
+#finrate .fr-share-heading {display:block;margin:10px 0}
+#finrate .fr-share-panel {
+  background:var(--panel);border-radius:var(--fr-radius);padding:8px 12px 12px;
+  margin-bottom:var(--fr-block-gap);
+}
+#finrate .fr-share-category,#finrate .fr-share-breakdown summary {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;
+  text-align:start;list-style:none;cursor:pointer;
+}
+#finrate .fr-share-category {
+  width:100%;border:0;background:transparent;padding:0;
+  font:inherit;font-weight:var(--weight-strong);
+}
+#finrate .fr-share-breakdown summary::-webkit-details-marker {display:none}
+#finrate :is(.fr-share-breakdown summary,.fr-share-category) > svg {
+  width:16px;height:16px;flex:none;color:var(--dim);
+}
+#finrate .fr-share-breakdown[open] summary > svg {transform:rotate(180deg)}
+#finrate .fr-share-panel :is(.fr-share-field,.fr-share-minimum) {background:var(--soft)}
+#finrate .fr-share-minimum {border-radius:var(--fr-radius);padding:4px 12px;color:var(--ink);margin:8px 0 0}
+#finrate .fr-share-minimum summary {justify-content:start}
+#finrate .fr-share-minimum summary strong {margin-inline-start:auto;white-space:nowrap}
+#finrate .fr-category-funding {margin:8px 0}
+
+#finrate .fr-fixed-month {
+  display:grid;place-items:center;flex:none;min-height:44px;
+  margin:0 var(--fr-side-gap) 8px;color:var(--dim);
+  text-align:center;font-size:1.25rem;line-height:1.25;font-weight:var(--weight-medium);
+}
+#finrate .fr-app {--fr-range-thumb:#24262c}
+@media (prefers-color-scheme:dark) {
+  #finrate .fr-app {--fr-range-thumb:#fff}
+}
+#finrate input[type=range][data-share-slider] {
+  appearance:none;-webkit-appearance:none;background:transparent;
+}
+#finrate [data-share-slider]::-webkit-slider-runnable-track {
+  height:4px;border-radius:4px;
+  background:linear-gradient(to right,var(--palette-40) var(--fr-range-progress,0%),var(--fr-meter-track) var(--fr-range-progress,0%));
+}
+#finrate [data-share-slider]::-moz-range-track {
+  height:4px;border-radius:4px;background:var(--fr-meter-track);
+}
+#finrate [data-share-slider]::-moz-range-progress {
+  height:4px;border-radius:4px;background:var(--palette-40);
+}
+#finrate [data-share-slider]::-webkit-slider-thumb {
+  -webkit-appearance:none;width:24px;height:16px;margin-top:-6px;
+  border:0;border-radius:10px;background:var(--fr-range-thumb);box-shadow:0 1px 5px var(--palette-19);
+}
+#finrate [data-share-slider]::-moz-range-thumb {
+  width:24px;height:16px;border:0;border-radius:10px;
+  background:var(--fr-range-thumb);box-shadow:0 1px 5px var(--palette-19);
+}
+
+
+#finrate .fr-screen:has(> .fr-fixed-month) {--fr-header-content-height:96px}
+@media (prefers-color-scheme:light) {
+  #finrate .fr-category-meter.fr-meter-over {background:#ca818c}
+}
+#finrate .fr-overdue,
+#finrate .fr-deadline-total .fr-overdue {
+  display:inline-block;white-space:nowrap;max-width:none;
+  padding:4px 8px;border-radius:var(--fr-radius);
+  background:var(--palette-18);color:var(--red);
+  font-size:.78rem;font-weight:var(--weight-medium);line-height:1.3;
+}
+
+/* Editable surfaces, including fields embedded in composite controls. */
+:root {--fr-entry-bg:#d4dae4;--fr-entry-hint:#505968}
+@media (prefers-color-scheme:dark) {
+  :root {--fr-entry-bg:#101217;--fr-entry-hint:#a6adba}
+}
+#finrate .fr-app :is(
+  input:is([type=text],[type=search],[type=email],[type=tel],[type=password],[type=number],:not([type])):not([readonly],.fu-money-field input,.fr-share-field input,.fu-field:has(.fu-field-caption) input),
+  textarea:not([readonly]),.fr-share-field,.fr-section-field.fu-money-field,
+  .fr-section-field.fu-field:has(.fu-field-caption):has(input:not([readonly]))
+) {
+  background-color:var(--fr-entry-bg);
+  box-shadow:inset 0 2px 7px var(--palette-19);
+}
+#finrate .fr-app :is(input,textarea):not([readonly],[aria-invalid=true],[data-missing-required])::placeholder {
+  color:var(--fr-entry-hint);opacity:1;
+}
+#finrate .fr-app :is(.fr-share-field,.fr-section-field.fu-money-field,.fu-field:has(.fu-field-caption)) input {
+  background:transparent;box-shadow:none;
+}
+#finrate .fr-app :is(input,textarea):not([readonly],[type=checkbox],[type=range],[type=file],[data-missing-required]):focus:not(.fu-money-field input,.fr-share-field input,.fu-field:has(.fu-field-caption) input),
+#finrate .fr-app :is(.fr-share-field,.fu-money-field,.fu-field:has(.fu-field-caption)):focus-within:not(:has([data-missing-required])) {
+  box-shadow:inset 0 0 0 1px var(--palette-12),inset 0 2px 7px var(--palette-19);
+}
+
+/* One ring per editable control, including compound fields. */
+#finrate .fr-app :is(input,textarea):focus:not([readonly],[type=checkbox],[type=range],[type=file],.fu-money-field input,.fr-share-field input,.fu-field:has(.fu-field-caption) input),
+#finrate .fr-app :is(.fr-share-field,.fu-money-field,.fu-field:has(.fu-field-caption)):focus-within {
+  outline:2px solid var(--palette-12)!important;outline-offset:-2px;
+}
+#finrate .fr-app [data-missing-required],
+#finrate .fr-app :is(.fu-money-field,.fr-share-field,.fu-field:has(.fu-field-caption)):has([data-missing-required]) {
+  outline:2px solid var(--red)!important;outline-offset:-2px;
+}
+#finrate .fr-app :is(.fu-money-field,.fr-share-field,.fu-field:has(.fu-field-caption)) input[data-missing-required] {outline:none!important}
+#finrate .fr-app .fr-category-tile-head:has(.fr-tile-choice[aria-pressed=true]),
+#finrate .fr-app .fr-selection-choice[aria-pressed=true] {
+  background:var(--palette-11);color:var(--palette-12);
 }

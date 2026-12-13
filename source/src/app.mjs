@@ -1,4 +1,4 @@
-import {closeAnimatedDialog,animatePopover,bindSelectPopovers,focusVisibleChoice,showCategoryActions} from './popovers.mjs';
+import {closeAnimatedDialog,animatePopover,bindSelectPopovers,focusVisibleChoice,markMissingField,openValidationSheet,showCategoryActions} from './popovers.mjs';
 import {spendingRoom, isCredit} from './engine/credit.mjs';
 import {editAmount,normalizedAmount,validAmount,fitEntryMoney,fitFieldPlaceholder} from './amount-pad.mjs';
 import {openHelp,attachHelp} from './first-use-help.mjs';
@@ -10,10 +10,11 @@ import * as screen from './screens.mjs';
 import {monthEnd,primaryAccount,expenseShortfall} from './engine/month-budget.mjs';
 import {localDate,refundRemaining} from './engine/operations.mjs';
 import {money,uid} from './engine/model.mjs';
+import {categoryNestBlock,categoryAction} from './engine/block02.mjs';
 import {bindMenuGlyph} from './motion.mjs';
 import {bindUpdate} from './update.mjs';
-import {bottomNav,homeScreen,planScreen} from './experience.mjs';
-import {demoMode} from './demo.mjs';
+import {bottomNav,homeScreen,planScreen,planEventOrders} from "./experience.mjs";
+import {demoMode} from "./demo.mjs";
 import {bindPlanDrawer} from './plan-drawer.mjs';
 import {bindHomeEntry} from './home-entry.mjs';
 import {bindBottomNav} from './bottom-nav.mjs';
@@ -63,6 +64,13 @@ const parseMonth=date=>{const [year,month]=date.slice(0,7).split('-').map(Number
 let route='home', menuGroup=null, menuScroll=0, draft=null, previous=null, initial=null, origin='home', originScroll=0, editing=false;
 let buffer='', query='', operationQuery='', categoryForm=null, showCreate=false;
 let calendar=parseMonth(localDate());
+let planMonth;
+const planOrderKey='finrate-plan-event-order'+(demoMode?'-demo':'');
+let planOrder='date';
+try{
+  const savedOrder=localStorage.getItem(planOrderKey);
+  if(Object.hasOwn(planEventOrders,savedOrder))planOrder=savedOrder;
+}catch{}
 let onOperationSaved, currentDrawer, openHomeEntry;
 let menuParent='home',menuParentScroll=0,restoreMenuSection;
 const drawerStates=new Map();
@@ -86,6 +94,7 @@ const sectionGuidance={trend:'summary',summary:'summary',accounts:'accounts',pay
 function guideScreen(){
   let topic, inFlow=false;
   if(route==='home')topic='welcome';
+  if(route==='plan')topic='plan';
   if(route==='amount'&&showQuickCategories()){topic=draft.kind+'-amount';inFlow=true;}
   if(route==='category'){topic='choose-category';inFlow=true;}
   if(route==='review'){topic='review-operation';inFlow=!previous;}
@@ -257,6 +266,7 @@ function openAccountSelection(){
   accountFocus=accountChoice||'';
   move('account');
 }
+const canCreateOperationAccount=()=>route==='account'&&editing&&!previous&&!fixedAccount;
 function selectedAccountWarning(){
   if(draft.kind!=='expense'||!accountChoice||!validAmount(draft.amount))return {};
   const d=doc(),account=d.accounts.find(a=>a.id===accountChoice&&!a.archived), balances=ledger.fact().balances;
@@ -393,10 +403,21 @@ async function cancel(){
   }
 }
 async function createCategory(){
-  if(busy||!categoryForm.name.trim())return;
+  if(busy)return;
+  if(!categoryForm.name.trim()){
+    markMissingField(host.querySelector('[data-name]'),true);
+    return openValidationSheet(host.querySelector('[data-action=save-category]'));
+  }
   busy=true;
-  const {name,parentId}=categoryForm,id=uid();
+  const {name,parentId,editId,initial:oldName}=categoryForm,id=uid();
   try{
+    if(editId){
+      if(name.trim()!==oldName)await ledger.mutate('category.rename',d=>categoryAction(d,editId,'rename',{name:name.trim()}));
+      if(query&&!name.trim().toLocaleLowerCase('ru').includes(query.trim().toLocaleLowerCase('ru')))query='';
+      move('category');
+      focusChoice('category',editId);
+      return;
+    }
     await ledger.addOperationCategory({id,name:name.trim(),type:draft.kind,parentId:parentId||null});
     busy=false;
     if(categoryRoot&&parentId!==categoryRoot)categoryRoot='';
@@ -404,14 +425,219 @@ async function createCategory(){
     route='category';
     return selectedCategory(id);
   }catch(cause){
-    categoryForm.error=cause.code==='NAME_EXISTS'?'Такое название уже есть.':'Не удалось создать категорию.';
+    categoryForm.error=cause.code==='NAME_EXISTS'?'Такое название уже есть.':editId?'Не удалось переименовать категорию.':'Не удалось создать категорию.';
+    if(editId){
+      host.querySelector('.fr-create-error').textContent=categoryForm.error;
+      return;
+    }
     busy=false;render();
+  }finally{
+    busy=false;
   }
+}
+
+const categoryNestHints={
+  unavailable:'Категория больше недоступна.',
+  subcategory:'Это уже подкатегория.',
+  children:'У категории есть свои подкатегории.',
+  merged:'С этой категорией уже объединяли другие категории.',
+  operations:'Категория используется в операциях или их истории.',
+  drafts:'Категория используется в сохранённом черновике.',
+  plans:'Категория используется в планах.',
+  budget:'Категория используется в распределении или накоплениях.'
+};
+
+function showCategoryNestReason(trigger,category,reason){
+  const popup=document.createElement('dialog');
+  popup.className='fr-info-dialog fr-category-nest-reason';
+  popup.setAttribute('aria-labelledby','fr-category-nest-title');
+  popup.setAttribute('aria-describedby','fr-category-nest-description');
+  popup.innerHTML=`<div class="fr-info-panel"><strong id="fr-category-nest-title">Сделать подкатегорией</strong>
+    <p id="fr-category-nest-description">Категорию «${screen.esc(category.name)}» нельзя сделать подкатегорией. ${reason}</p>
+    <button type="button" class="fr-section-secondary" data-dialog-primary autofocus>Понятно</button></div>`;
+  trigger.closest('.fr-screen').append(popup);
+  popup.onclick=event=>{
+    if(event.target===popup||event.target.closest('button'))closeAnimatedDialog(popup);
+  };
+  popup.oncancel=event=>{event.preventDefault();closeAnimatedDialog(popup);};
+  popup.addEventListener('close',()=>{
+    popup.remove();
+    trigger.focus({preventScroll:true});
+  },{once:true});
+  popup.showModal();
+  animatePopover(popup);
+}
+
+function openCategoryActions(trigger){
+  if(busy||host.querySelector('dialog[open]'))return;
+  const id=trigger.dataset.category;
+  const data=doc(), category=data.categories.find(c=>c.id===id);
+  if(!category)return;
+  const block=categoryNestBlock(data,category);
+  const parents=!block?data.categories.filter(c=>c.id!==id&&c.type===category.type&&
+    !c.parentId&&!c.archived&&!c.deletedAt&&!c.mergedInto&&!data.monthBudget?.goals.some(goal=>goal.categoryId===c.id)):[];
+  const dialog=document.createElement('dialog');
+  dialog.className='fu-action-sheet fr-category-context';
+  dialog.dataset.edge='bottom';
+  dialog.setAttribute('aria-labelledby','fr-category-context-title');
+  dialog.tabIndex=-1;
+  const closeButton='<button type="button" class="fr-section-secondary" data-dialog-primary data-context-close>Закрыть</button>';
+  dialog.innerHTML=`<h2 id="fr-category-context-title">${screen.esc(category.name)}</h2>
+    <div class="fu-sheet-inner">
+      <button type="button" class="fr-section-secondary" data-category-step="rename">Переименовать</button>
+      <button type="button" class="fr-section-secondary${parents.length?'':' fr-category-nest-unavailable'}"
+        data-category-step="nest"${parents.length?'':' aria-haspopup="dialog"'}>Сделать подкатегорией</button>
+    </div>${closeButton}`;
+  host.querySelector('.fr-screen').append(dialog);
+  let changed=false, saving=false;
+  dialog.addEventListener('click',event=>{
+    if(saving||dialog.dataset.closing)return;
+    if(event.target===dialog||event.target.closest('[data-context-close]'))return closeAnimatedDialog(dialog);
+    const option=event.target.closest('[data-category-step]');
+    if(!option)return;
+    if(option.dataset.categoryStep==='rename'){
+      categoryForm={editId:id,name:category.name,initial:category.name,error:''};
+      dialog.close();
+      move('category-new');
+      return host.querySelector('[data-name]')?.focus({preventScroll:true});
+    }
+    if(!parents.length)return showCategoryNestReason(option,category,
+      categoryNestHints[block]||'Нет подходящей категории, в которую можно её добавить.');
+    const field=`<label class="fr-category-parent-field">Родительская категория<select name="parentId" required>
+        <option value="">Выбрать категорию</option>${parents.map(c=>`<option value="${screen.esc(c.id)}">${screen.esc(c.name)}</option>`).join('')}
+      </select></label>`;
+    dialog.innerHTML=`<h2 id="fr-category-context-title">Сделать подкатегорией</h2>
+      <form class="fu-sheet-inner" novalidate>${field}<p class="fr-create-error" role="alert"></p>
+        <button type="submit" class="fr-section-secondary" data-dialog-primary>Перенести</button>
+        <button type="button" class="fr-section-secondary" data-context-close>Отмена</button>
+      </form>`;
+    const parent=dialog.querySelector('select');
+    parent.focus({preventScroll:true});
+    parent.addEventListener('change',()=>{if(parent.value)markMissingField(parent,false);});
+  });
+  dialog.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(saving||dialog.dataset.closing)return;
+    const form=event.target, parentId=new FormData(form).get('parentId');
+    const submit=form.querySelector('[type=submit]');
+    const parent=form.elements.namedItem('parentId');
+    markMissingField(parent,!parentId);
+    if(!parentId)return openValidationSheet(submit);
+    const error=form.querySelector('[role=alert]');
+    saving=busy=true;
+    submit.disabled=true;
+    try{
+      await ledger.mutate('category.nest',d=>categoryAction(d,id,'nest',{parentId}));
+      if(categoryRoot===id)categoryRoot=parentId;
+      expandedQuickCategories.add(parentId);
+      changed=true;
+      closeAnimatedDialog(dialog);
+    }catch(cause){
+      error.textContent=cause.code==='NAME_EXISTS'?'Такое название уже есть.':
+        cause.code==='CATEGORY_IN_USE'?'Категория уже используется.':'Не удалось изменить категорию.';
+    }finally{
+      saving=busy=false;
+      submit.disabled=false;
+    }
+  });
+  dialog.addEventListener('cancel',event=>{
+    event.preventDefault();
+    if(!saving)closeAnimatedDialog(dialog);
+  });
+  dialog.addEventListener('close',()=>{
+    dialog.remove();
+    if(route==='category'){
+      if(changed)move('category');
+      focusChoice('category',id);
+    }
+  },{once:true});
+  dialog.showModal();
+  dialog.focus({preventScroll:true});
+  animatePopover(dialog,false,{edge:'bottom'});
+}
+
+function bindCategoryHold(frame){
+  let hold, suppress=false;
+  const choice=event=>event.target.closest('[data-category]');
+  function cancel(){
+    clearTimeout(hold?.timer);
+    hold=null;
+  }
+  frame.addEventListener('pointerdown',event=>{
+    if(!event.isPrimary||event.button!==0)return;
+    suppress=false;
+    const row=choice(event);
+    if(!row)return;
+    hold={id:event.pointerId,x:event.clientX,y:event.clientY,timer:setTimeout(()=>{
+      if(!row.isConnected)return;
+      suppress=true;
+      openCategoryActions(row);
+    },500)};
+  });
+  frame.addEventListener('pointermove',event=>{
+    if(hold?.id===event.pointerId&&Math.hypot(event.clientX-hold.x,event.clientY-hold.y)>=8)cancel();
+  });
+  for(const type of ['pointerup','pointercancel','pointerleave']){
+    frame.addEventListener(type,event=>{if(hold?.id===event.pointerId)cancel();});
+  }
+  frame.addEventListener('click',event=>{
+    if(!suppress||event.detail===0)return;
+    suppress=false;
+    event.preventDefault();
+    event.stopPropagation();
+  },true);
+  frame.addEventListener('contextmenu',event=>{
+    const row=choice(event);
+    if(!row)return;
+    event.preventDefault();
+    if(event.button===2&&event.pointerType!=='touch')openCategoryActions(row);
+  });
+  frame.addEventListener('keydown',event=>{
+    const row=choice(event);
+    if(!row||event.key!=='ContextMenu'&&!(event.shiftKey&&event.key==='F10'))return;
+    event.preventDefault();
+    openCategoryActions(row);
+  });
+}
+
+function openPlanSettings(trigger){
+  if(busy||host.querySelector('dialog[open]'))return;
+  const dialog=document.createElement('dialog');
+  dialog.className='fu-action-sheet fr-plan-settings';
+  dialog.dataset.edge='bottom';
+  dialog.setAttribute('aria-labelledby','fr-plan-settings-title');
+  dialog.tabIndex=-1;
+  dialog.innerHTML=`<h2 id="fr-plan-settings-title">Настройки плана</h2>
+    <div class="fu-sheet-inner"><details class="fr-plan-settings-item">
+      <summary><span>Порядок событий <small data-current-plan-order>${screen.esc(planEventOrders[planOrder])}</small></span>${screen.icon('down')}</summary>
+      <div class="fr-plan-order-options" role="group" aria-label="Порядок событий">
+      ${Object.entries(planEventOrders).map(([id,label])=>`<button type="button" class="fr-selection-choice" data-action="plan-event-order-select"
+        data-id="${id}" aria-pressed="${id===planOrder}"><span>${screen.esc(label)}</span>${screen.icon('check')}</button>`).join('')}
+      </div>
+    </details></div>
+    <button type="button" class="fr-section-secondary" data-dialog-primary data-sheet-close>Закрыть</button>`;
+  host.querySelector('.fr-screen').append(dialog);
+  dialog.addEventListener('click',event=>{
+    if(event.target===dialog||event.target.closest('[data-sheet-close]'))closeAnimatedDialog(dialog);
+  });
+  dialog.addEventListener('cancel',event=>{
+    event.preventDefault();
+    closeAnimatedDialog(dialog);
+  });
+  dialog.addEventListener('close',()=>{
+    dialog.remove();
+    if(route==='plan')render();
+    const focus=trigger.isConnected?trigger:host.querySelector('[data-action=tab-plan]');
+    focus?.focus({preventScroll:true});
+  },{once:true});
+  dialog.showModal();
+  dialog.focus({preventScroll:true});
+  animatePopover(dialog,false,{edge:'bottom'});
 }
 
 function action(id,detail){
   if(busy)return;
-  if(sectionRoutes.has(id))return openSection(id);
+  if(sectionRoutes.has(id))return openSection(id,route==='plan'&&planMonth?{month:planMonth}:undefined);
   switch(id){
     case 'back': return back();
     case 'operations': operationParent=route;return move(id);
@@ -421,14 +647,25 @@ function action(id,detail){
       if((route==='section'&&sections.page()==='trend'&&target==='summary')||route===target)return;
       sections.resetNavigation();
       operationParent='home';
+      if(target==='plan')planMonth=undefined;
       if(target==='summary'){
         sectionParent='home';sectionScroll=0;return sections.open('trend');
       }
       return move(target);
     }
     case 'demo-enter': return switchDemo(true);
+    case 'plan-distribution': return openSection('distribution',{month:planMonth});
     case 'plan-income': return openSection('income-occurrence',{id:detail});
     case 'plan-payment': return openSection('payment-detail',{id:detail});
+    case 'plan-event-order-select':
+      if(!host.querySelector('.fr-plan-settings[open]')||!Object.hasOwn(planEventOrders,detail))return;
+      planOrder=detail;
+      try{localStorage.setItem(planOrderKey,planOrder);}catch{}
+      host.querySelector('[data-current-plan-order]').textContent=planEventOrders[planOrder];
+      for(const button of host.querySelectorAll('[data-action=plan-event-order-select]')){
+        button.setAttribute('aria-pressed',String(button.dataset.id===planOrder));
+      }
+      return;
     case 'help': return move('help');
     case 'quick-more':
       if(!showQuickCategories()||!validAmount(buffer))return;
@@ -477,12 +714,22 @@ function action(id,detail){
       animatePopover(dialog);
       return;
     }
-    case 'first-account':
-      return sections.newAccount({
-        kind:draft.kind,
-        exit:()=>move('account'),
-        created:id=>{accountChoice=id;move('account');}
+    case 'operation-account-new': {
+      if(!canCreateOperationAccount())return;
+      sections.newAccount({
+        operationKind:draft.kind,
+        exit:()=>{
+          move('account');
+          host.querySelector('[data-action="operation-account-new"]')?.focus({preventScroll:true});
+        },
+        created:id=>{
+          accountChoice=id;
+          if(selectedAccountWarning().shortfall)error='На выбранном счёте недостаточно средств.';
+          return chooseAccount(id);
+        }
       });
+      return host.querySelector('[data-section-form] input[name="name"]')?.focus();
+    }
     case 'refund': {
       if(isDirty()){error='Сначала сохраните изменения расхода.';return render();}
       const scroll=host.querySelector('.fr-review-body')?.scrollTop||0;
@@ -495,7 +742,7 @@ function action(id,detail){
       return openCategory();
     case 'save': {
       const account=doc().accounts.find(item=>item.id===draft.accountId);
-      if(isQuickExpense()&&account?.credit?.grace.mode==='statement'&&!draft.creditDueDate)return edit('credit-date');
+      if(!previous&&draft.kind==='expense'&&account?.credit?.grace.mode==='statement'&&!draft.creditDueDate)return edit('credit-date');
       return void save();
     }
     case 'accept-note':
@@ -522,7 +769,7 @@ function floatListControls(page){
   if(!body||!page.querySelector(':scope > .fr-header'))return;
   const preceding=[];
   for(let node=body.previousElementSibling;node;node=node.previousElementSibling)preceding.push(node);
-  if(!preceding.every(node=>node.matches('.fr-header,.fr-month,.fr-toolbar,.fr-payment-actions-search,.fu-help-search,.fr-section-tabs,.fr-section-calendar')))return;
+  if(!preceding.every(node=>node.matches('.fr-header,.fr-month,.fr-fixed-month,.fr-toolbar,.fr-payment-actions-search,.fu-help-search,.fr-section-tabs,.fr-section-calendar')))return;
   page.classList.add('fu-underlap');
   body.classList.remove('fu-underlap-body');
   const top=page.getBoundingClientRect().top;
@@ -569,12 +816,30 @@ function layoutScreen(){
     const available=Math.max(0,right-left);
     const centered=Math.max(0,2*Math.min(center-left,right-center));
     const setWidth=width=>group.style.setProperty('--fr-title-max-width',width+'px');
-    const lineHeight=parseFloat(getComputedStyle(title).lineHeight);
+    title.style.removeProperty('font-size');
     setWidth(available);
+    const wordRange=document.createRange();
+    const textNode=title.firstChild;
+    const words=textNode?.nodeType===Node.TEXT_NODE?[...textNode.data.matchAll(/[^\s]+/gu)]:[];
+    const longestWord=()=>{
+      let max=0;
+      for(const word of words){
+        wordRange.setStart(textNode,word.index);
+        wordRange.setEnd(textNode,word.index+word[0].length);
+        max=Math.max(max,wordRange.getBoundingClientRect().width);
+      }
+      return max;
+    };
+    const originalSize=parseFloat(getComputedStyle(title).fontSize);
+    const wordWidth=longestWord();
+    if(wordWidth>title.clientWidth&&title.clientWidth){
+      title.style.fontSize=Math.max(14,Math.floor(originalSize*(title.clientWidth-1)/wordWidth))+'px';
+    }
+    const lineHeight=parseFloat(getComputedStyle(title).lineHeight);
     const availableHeight=title.getBoundingClientRect().height;
     // Allow two centered lines before using the asymmetric space beside the controls.
     setWidth(centered);
-    const width=centered>0&&title.getBoundingClientRect().height<=Math.max(availableHeight,2*lineHeight)+0.5
+    const width=centered>0&&longestWord()<=title.clientWidth+0.5&&title.getBoundingClientRect().height<=Math.max(availableHeight,2*lineHeight)+0.5
       ?centered:available;
     setWidth(width);
     const titleHeight=title.getBoundingClientRect().height;
@@ -584,7 +849,7 @@ function layoutScreen(){
       const longestLine=Math.max(0,...Array.from(text.getClientRects(),rect=>rect.width));
       const chrome=group.getBoundingClientRect().width-title.getBoundingClientRect().width;
       setWidth(Math.min(width,Math.ceil(longestLine+chrome+1)));
-      if(title.getBoundingClientRect().height>titleHeight+0.5)setWidth(width);
+      if(title.getBoundingClientRect().height>titleHeight+0.5||longestWord()>title.clientWidth+0.5)setWidth(width);
     }
     const room=Math.max(0,available-group.getBoundingClientRect().width)/2;
     const offset=center-(left+right)/2;
@@ -618,7 +883,7 @@ function render(){
   let markup;
   switch(route){
     case 'home': markup=homeScreen(doc(),localDate(),demoMode);break;
-    case 'plan': markup=planScreen(doc(),localDate());break;
+    case 'plan': markup=planScreen(doc(),localDate(),planMonth,planOrder);break;
     case 'menu': markup=screen.menu(menuGroup,demoMode,demoMode);break;
     case 'help': markup='';break;
     case 'amount':
@@ -635,7 +900,9 @@ function render(){
     case 'date': markup=screen.calendar(draft.kind,calendar.getFullYear(),calendar.getMonth(),pendingDate,localDate());break;
     case 'credit-date': markup=screen.calendar(draft.kind,calendar.getFullYear(),calendar.getMonth(),pendingDate,localDate(),'Срок по выписке');break;
     case 'account':
-      markup=screen.accounts(doc(),ledger.fact().balances,accountChoice,draft.kind,{...selectedAccountWarning(),primaryId:primaryAccount(doc())?.id});break;
+      markup=screen.accounts(doc(),ledger.fact().balances,accountChoice,draft.kind,{
+        ...selectedAccountWarning(),primaryId:primaryAccount(doc())?.id,canCreate:canCreateOperationAccount()
+      });break;
     case 'review': {
       markup=screen.review(doc(),draft,previous,isDirty(),error,busy,
         doc().accounts.some(a=>a.id===previous?.accountId&&a.archived),
@@ -665,11 +932,13 @@ function render(){
     }
   }
   const core=tab?'data-core="'+tab+'"':'';
+  if(host.contains(menuButton))host.after(menuButton);
   host.innerHTML=`<section class="fr-screen" data-screen="${route}" ${core} ${route==='section'?'data-section-page':''}>${markup}${tab?bottomNav(tab):''}</section>`;
   for(const element of root.querySelectorAll('.fr-demo-strip,.fr-persistent-menu'))element.inert=false;
   const drawer=host.querySelector('[data-plan-drawer]');
+  if(drawer)drawer.parentElement.append(menuButton);
   currentDrawer=bindPlanDrawer(drawer,drawerStates.get(drawer?.dataset.drawerSurface));
-  bindBottomNav(host.querySelector('.fr-bottom-nav'),action);
+  bindBottomNav(host.querySelector('.fr-bottom-nav'),action,openPlanSettings);
   openHomeEntry=bindHomeEntry(host.querySelector('.fr-home-entry'),startHomeEntry);
   if(route==='help')openHelp('',false,host.firstElementChild,()=>move('menu'),layoutScreen);
   if(route==='section')sections.restore();
@@ -677,6 +946,7 @@ function render(){
   if(route==='section')sections.restoreScroll();
   if(route==='menu')host.querySelector('#fr-menu-panel').scrollTop=menuScroll;
   if(route==='category'){
+    bindCategoryHold(host.firstElementChild);
     host.querySelector('[data-category-results]').scrollTop=categoryScroll;
     if(pendingCategory)focusChoice('category',pendingCategory);
   }
@@ -691,10 +961,11 @@ function render(){
 function focusChoice(key,value){focusVisibleChoice(host.querySelector(`[data-${key}="${CSS.escape(value)}"]`));}
 
 function monthChange(delta){
-  const date=calendar;
+  const date=route==='plan'?parseMonth(planMonth||localDate()):calendar;
   const next=new Date(date.getFullYear(),date.getMonth()+delta,15,12);
   if(next.getFullYear()<100||next.getFullYear()>9999)return;
-  calendar=next;
+  if(route==='plan')planMonth=String(next.getFullYear()).padStart(4,'0')+'-'+String(next.getMonth()+1).padStart(2,'0');
+  else calendar=next;
   render();
   host.querySelector(`[data-month="${delta}"]`)?.focus({preventScroll:true});
 }
@@ -873,7 +1144,7 @@ host.addEventListener('input',event=>{
   }
   if(input.hasAttribute('data-name')){
     categoryForm.name=input.value;
-    host.querySelector('[data-action=save-category]').disabled=!input.value.trim();
+    if(input.value.trim())markMissingField(input,false);
   }
   if(input.matches('.fr-note-textarea')){
     note=input.value;

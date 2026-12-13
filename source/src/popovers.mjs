@@ -30,6 +30,58 @@ export function cancelPopoverAnimation(panel){
   activeAnimations.get(panel)?.cancel();
   activeAnimations.delete(panel);
 }
+export function markMissingField(control,missing){
+  if(missing)control.setAttribute('aria-invalid','true');
+  else if(control.hasAttribute('data-missing-required'))control.removeAttribute('aria-invalid');
+  control.toggleAttribute('data-missing-required',missing);
+}
+
+export function openValidationSheet(trigger,message='Заполните все обязательные поля'){
+  const screen=trigger.closest('.fr-screen');
+  if(!screen||screen.querySelector('.fu-validation-sheet[open]'))return;
+  const dialog=document.createElement('dialog');
+  dialog.className='fu-action-sheet fu-validation-sheet';
+  dialog.dataset.edge='top';
+  dialog.setAttribute('aria-labelledby','fr-validation-title');
+  dialog.innerHTML='<h2 id="fr-validation-title"></h2>'+
+    '<button type="button" class="fr-section-secondary" data-dialog-primary data-sheet-close autofocus>Закрыть</button>';
+  dialog.querySelector('h2').textContent=message;
+  const parentSheet=trigger.closest('dialog[open]');
+  const clearance=parentSheet||screen;
+  function fit(){
+    const space=dialog.offsetTop+dialog.offsetHeight+8;
+    clearance.style.setProperty('--fr-validation-clearance',Math.max(0,space-(parentSheet?0:screen.getBoundingClientRect().top))+'px');
+  }
+  const observation=new ResizeObserver(fit);
+  let swipe;
+  dialog.addEventListener('pointerdown',event=>{
+    swipe=event.isPrimary&&event.button===0&&event.target!==dialog?{id:event.pointerId,x:event.clientX,y:event.clientY}:null;
+    if(swipe)event.target.setPointerCapture(event.pointerId);
+  });
+  dialog.addEventListener('pointercancel',()=>{swipe=null;});
+  dialog.addEventListener('pointerup',event=>{
+    if(swipe?.id!==event.pointerId)return;
+    const dy=swipe.y-event.clientY;
+    if(dy>=30&&dy>Math.abs(swipe.x-event.clientX))closeAnimatedDialog(dialog);
+    swipe=null;
+  });
+  dialog.addEventListener('click',event=>{
+    if(event.target===dialog||event.target.closest('[data-sheet-close]'))closeAnimatedDialog(dialog);
+  });
+  dialog.oncancel=event=>{event.preventDefault();closeAnimatedDialog(dialog);};
+  dialog.addEventListener('close',()=>{
+    observation.disconnect();
+    clearance.style.removeProperty('--fr-validation-clearance');
+    dialog.remove();
+    if(trigger.isConnected)trigger.focus({preventScroll:true});
+  },{once:true});
+  screen.append(dialog);
+  dialog.showModal();
+  fit();
+  observation.observe(dialog);
+  animatePopover(dialog,false,{edge:'top'});
+}
+
 export function showCategoryActions(host,open){
   const overlay=host.querySelector('.fr-category-create-overlay');
   if(!overlay)return;

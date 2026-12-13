@@ -214,6 +214,57 @@ test('Payments preserve the original period, date each fact, and reopen on cance
     assert.equal(totals(d).balances.bank,2000000);
   }
 });
+test('Payment minimums use exact kopecks, roll up once, and retain manual rates',()=>{
+  const d=setup(), month='2026-11', day=month+'-20';
+  addCategory(d,{id:'rent',name:'Аренда',parentId:'housing'});
+  incomes.saveIncome(d,{id:'salary',name:'План',amount:10000000,start:day,categoryId:'salary'});
+  payments.savePaymentPlan(d,{id:'rent',name:'Аренда',amount:3000001,start:day,repeat:'monthly',method:'manual',
+    amountMode:'variable',categoryId:'rent'},day);
+  const view=()=>budget.monthlyOverview(d,month);
+  assert.equal(view().paymentMinimums.total,3000001);
+  assert.equal(view().paymentMinimums.byCategory.has('rent'),false);
+  assert.equal(view().categories.find(c=>c.id==='housing').plan,3000001);
+  assert.equal(budget.minimumShare(10000000,3000001),3001);
+  budget.saveMonthShares(d,month,{housing:3500});
+  assert.equal(view().categories.find(c=>c.id==='housing').plan,3500000);
+  assert.equal(view().expense,0);
+  payments.setPaymentPaused(d,'rent',true,day);
+  assert.equal(budget.monthlyPaymentMinimums(d,'2026-12').total,0);
+  assert.equal(view().paymentMinimums.total,3000001);
+  payments.deletePaymentPlan(d,'rent',day);
+  assert.equal(view().categories.find(c=>c.id==='housing').plan,3500000);
+  assert.equal(budget.rateAt(d,'housing',month),3500);
+});
+
+test('Monthly obligations and a full discretionary allocation have separate shortfalls',()=>{
+  const minimums={total:3000000,uncategorized:0,byCategory:new Map([['housing',{amount:3000000}]])};
+  const shares={housing:2000,food:8000};
+  const crowded=budget.distributionAmounts(10000000,minimums,shares);
+  assert.equal(crowded.incomeGap,0);
+  assert.equal(crowded.allocationGap,1000000);
+  assert.equal(crowded.free,0);
+  assert.equal(budget.distributionAmounts(10000000,minimums,{...shares,food:7000}).allocationGap,0);
+  assert.equal(budget.distributionAmounts(2500000,minimums,shares).incomeGap,500000);
+  assert.equal(budget.distributionAmounts(0,minimums,shares).incomeGap,3000000);
+  assert.deepEqual(shares,{housing:2000,food:8000});
+});
+
+test('Moving or skipping a payment changes the applicable minimum without counting its payment as another plan',()=>{
+  const d=setup(), day='2026-11-20', next='2026-12-01', id='rent:'+day;
+  const read=month=>budget.monthlyPaymentMinimums(d,month).total;
+  payments.savePaymentPlan(d,{id:'rent',name:'Аренда',amount:100000,start:day,repeat:'once',method:'manual',
+    amountMode:'fixed',categoryId:'housing',accountId:'bank'},day);
+  payments.movePayment(d,id,next,day);
+  assert.equal(read('2026-11'),0);
+  assert.equal(read('2026-12'),100000);
+  payments.skipPayment(d,id,true,day);
+  assert.equal(read('2026-12'),0);
+  payments.skipPayment(d,id,false,day);
+  payments.confirmPayment(d,id,fact('rent-paid','expense',100000,'housing',next),next,{final:true});
+  assert.equal(read('2026-12'),100000);
+  assert.equal(budget.monthlyOverview(d,'2026-12').expense,100000);
+});
+
 test('Linking an existing income does not duplicate it; edits and cancellation change coverage',()=>{
   const d=setup();
   incomes.saveIncome(d,{id:'pay',name:'Тестовый доход',amount:100000,start:'2026-11-01',categoryId:'salary',accountId:'bank'});

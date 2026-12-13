@@ -9,7 +9,7 @@ export function bindPlanDrawer(drawer,state) {
   const body=drawer.querySelector('.fr-drawer-body');
   const events=drawer.querySelector('.fr-drawer-events');
   const background=[...screen.children].filter(element=>element!==drawer&&!element.matches('.fr-bottom-nav'));
-  for(const element of app.querySelectorAll('.fr-demo-strip,.fr-persistent-menu'))background.push(element);
+  background.push(...app.querySelectorAll('.fr-demo-strip'));
   const nav=screen.querySelector('.fr-bottom-nav');
   nav?.addEventListener('animationend',event=>{
     if(event.animationName==='fr-drawer-tab-stretch')nav.removeAttribute('data-drawer-opening');

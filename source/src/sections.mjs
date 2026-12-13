@@ -22,11 +22,11 @@ export function dateFieldText(value,label) {
   return value?dateText(value):label;
 }
 
-export function field({key,label,type='text',options,placeholder=label,required=true,maxlength=100,min,max},value) {
+export function field({key,label,type='text',options,placeholder=label,required=true,maxlength=100,min,max,hint},value) {
   if(type==='date'){
     return `<div class="fr-section-field fu-date-field">
       <button type="button" class="fu-date-trigger" data-date-open aria-haspopup="dialog" aria-expanded="false"
-        aria-label="${esc(value ? label+' '+dateText(value) : label)}"><span data-date-display>${esc(dateFieldText(value,label))}</span></button>
+        aria-label="${esc(value ? label+' '+dateText(value) : label)}"><span data-date-display>${esc(dateFieldText(value,label))}</span>${icon('calendar')}</button>
       <input type="hidden" name="${esc(key)}" value="${esc(value)}" data-date-value data-label="${esc(label)}"
         ${min?`data-min="${esc(min)}"`:''} ${max?`data-max="${esc(max)}"`:''} ${required?'data-required':''}>
     </div>`;
@@ -58,7 +58,8 @@ export function field({key,label,type='text',options,placeholder=label,required=
     const selected=options.find(([id])=>id&&id===value)?.[1];
     return `<div class="fr-section-field">
       <button type="button" class="fr-field-trigger" data-section-action="form-category-open"
-        aria-label="${esc(selected?label+': '+selected:label)}"><span>${esc(selected||label)}</span>${icon('forward')}</button></div>`;
+        aria-label="${esc(selected?label+': '+selected:label)}"${hint?' aria-describedby="fr-category-field-hint"':''}><span>${esc(selected||label)}</span>${icon('forward')}</button>
+      ${hint?`<p class="fr-payment-category-hint" id="fr-category-field-hint">${esc(hint)}</p>`:''}</div>`;
   }
   if(options){
     const [,caption,accountType]=options.find(([id])=>String(id)===String(value))||[];
@@ -76,9 +77,13 @@ export function field({key,label,type='text',options,placeholder=label,required=
 }
 
 export function formScreen({title,fields,values,error,busy,submitLabel='Сохранить',inside='',insideBefore='',danger=false}) {
-  return heading(title)+`<form class="fr-section-form" data-section-form><div class="np-body" data-section-scroll>${insideBefore}${
-    fields.map(f=>field(f,values[f.key])).join('')
+  return heading(title)+`<form class="fr-section-form" data-section-form novalidate><div class="np-body" data-section-scroll>${insideBefore}${
+    fields.map(f=>`<div class="fr-form-field-wrap" data-form-field="${esc(f.key)}" ${f.required!==false&&!['checkbox','income-schedule'].includes(f.type)?'data-form-required':''}>${field(f,values[f.key])}</div>`).join('')
   }${inside}<p class="fr-create-error" role="alert">${esc(error)}</p></div><button type="submit" class="fr-primary ${danger?'fr-cancel-confirm':''}" ${busy?'disabled':''}>${esc(typeof submitLabel==='function'?submitLabel(values):submitLabel)}</button></form>`;
+}
+
+export function fixedMonth(label) {
+  return `<p class="fr-fixed-month">${esc(label)}</p>`;
 }
 
 export function monthControl(month) {
@@ -116,9 +121,8 @@ export function summary(month, budget, {familiar,distributed,hasSavings,includeS
   const incomeRows=incomeCategories.map(c=>`<div class="fr-summary-category">${categoryTileButton(
     c,`data-section-action="summary-income-category" data-id="${esc(c.id)}"`,{detail:moneyLabel(c.total)})}</div>`).join('');
   const info=`<button type="button" class="fu-help-trigger fr-month-info" data-action="month-result-info" aria-label="Как считается итог" aria-haspopup="dialog">${icon('info')}</button>`;
-  return heading('Подробности месяца','',info)+body(
-    `<p class="fr-plan-period fr-month-detail-period">${esc(monthText(new Date(month+'-15T12:00:00')))}</p>
-    ${budget.hasFacts?`<div class="fr-drawer-totals fr-month-detail-totals">
+  return heading('Подробности месяца','',info)+fixedMonth(monthText(new Date(month+'-15T12:00:00')))+body(
+    `${budget.hasFacts?`<div class="fr-drawer-totals fr-month-detail-totals">
       <div><span>Расходы</span><strong class="fr-exact-money" data-drawer-money>${amountText(budget.expense)}</strong></div>
       <div><span>Доходы</span><strong class="fr-exact-money" data-drawer-money>${amountText(budget.income)}</strong></div>
     </div>`:'<p class="fr-no-operations">В этом месяце операций пока нет.</p>'}
@@ -153,7 +157,7 @@ export function summaryDetails(budget,period,{accounts,planned,goals,hasPayments
     goals?link('Накопления','savings','',moneyLabel(budget.reservedForMonth)):'',
     hasPayments?link('Платежи','summary-payments'):''
   ].filter(Boolean);
-  return heading('Подробнее о месяце')+body(`<div class="fr-summary-details"><h2>${esc(period)}</h2>${
+  return heading('Подробнее о месяце')+fixedMonth(period)+body(`<div class="fr-summary-details">${
     groups.map(group=>`<section class="fr-summary-group">${group}</section>`).join('')||
     empty('В этом месяце операций пока нет.')}</div>`);
 }
@@ -164,27 +168,46 @@ export function goalProgress(goal) {
     ${small('Цель '+amountText(goal.target))}${goal.due?small('До '+dateText(goal.due)):''}</div>`;
 }
 
+export function paymentMinimum(minimum) {
+  return `<details class="fr-share-minimum"><summary><span>Обязательные платежи</span>${moneyLabel(minimum.amount)}${icon('down')}</summary>
+    <ul>${minimum.rows.map(row=>`<li><span>${esc(row.name)}<small>${dateText(row.date)}</small></span>${moneyLabel(row.amount)}</li>`).join('')}</ul></details>`;
+}
+
+export function shareBreakdown(title,content) {
+  return `<details class="fr-share-breakdown"><summary><span>${esc(title)}</span>${icon('down')}</summary>${content}</details>`;
+}
+
 export function shareScreen(state,categories,plan) {
-  const totals=`<div class="np-island fr-share-totals">
-    ${state.page==='distribution'?`<div class="np-row fr-plan-basis"><span>План на ${new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric'}).format(new Date(state.month+'-01T12:00:00')).replace(/ г\.$/,'')}</span>${moneyLabel(plan)}</div>`:''}
-    <div class="np-row fr-share-free"><span>Свободно к<br>распределению</span><strong data-share-free></strong></div>
-    <div class="fr-budget-bar fr-budget-bar--wide" aria-hidden="true"><span data-share-bar></span></div>
-    <div class="np-row fr-share-caption"><span>Распределено</span><span data-share-total></span></div>
-    <div class="np-row fr-share-basis"><span>Свободно по плану</span><strong class="np-money" data-share-free-amount></strong></div>
-    ${state.single?'<p class="fr-share-room" data-share-room></p>':''}
+  const totals=`<div class="fr-section-panel fr-share-totals">
+    ${pair('План доходов за месяц',plan)}
+    <div class="np-row fr-share-basis"><span>Ещё можно распределить</span><strong class="np-money" data-share-free-amount></strong></div>
+    ${plan?`<p class="fr-muted fr-share-progress-label">Доля доходов, распределённая по категориям</p>
+      <span class="fr-budget-bar fr-share-progress" data-share-progress role="img"><span></span></span>`:''}
     <p class="fr-create-error" data-share-error role="status"></p>
+    ${shareBreakdown('Как распределён доход за месяц','<div class="np-row fr-share-caption"><span data-share-total-label>Распределено по категориям</span><strong class="np-money" data-share-total></strong></div>')}
   </div>`;
-  const panels=categories.map(c=>`<div class="fr-share-panel">
-    ${state.single?'':link(c.name,'share-detail',c.id)}
-    <div class="fr-share-values"><div><small>План категории</small><strong class="np-money" data-share-amount></strong></div>
+  const panels=categories.map(c=>{
+    const minimum=state.minimums.byCategory.get(c.id);
+    return `<div class="fr-share-panel">
+      ${state.single?'':`<button class="fr-share-category" type="button" data-section-action="share-detail" data-id="${esc(c.id)}"><span>${esc(c.name)}</span>${icon('forward')}</button>`}
+    <div class="fr-share-values"><div><small>${minimum&&state.minimums.total>plan?'Требуется по плану':'План категории'}</small><strong class="np-money" data-share-amount></strong></div>
       <label class="fr-share-field"><input type="text" inputmode="decimal" data-share-input data-id="${esc(c.id)}" aria-label="Процент ${esc(c.name)}" placeholder="0" value="${esc(state.values[c.id])}"><span>%</span></label>
     </div>
     <input type="range" min="0" max="100" step="1" value="${Number(state.values[c.id])||0}" data-share-slider data-id="${esc(c.id)}" aria-label="Ползунок ${esc(c.name)}">
-  </div>`).join('')||empty('Категорий пока нет.');
+    ${minimum?paymentMinimum(minimum)+`
+      <p class="fr-share-extra" data-share-extra></p>`:''}
+  </div>`;}).join('')||empty('Категорий пока нет.');
   const error=`<p class="fr-create-error fr-section-error" role="alert">${esc(state.error)}</p>`;
   const save=primary(state.single && state.parentDraft?'Готово':'Сохранить','section-save-share');
-  const top=heading(state.title);
-  return top+(state.fromCategoryMonth?`<p class="fr-share-month">${esc(state.period)}</p>`:'')+totals+(state.page==='distribution'?monthControl(state.month):'')+body((state.page==='distribution'&&!plan?empty('На этот месяц нет ожидаемых поступлений. Плановые суммы появятся, когда вы добавите план дохода.'):'')+panels)+`<div class="fr-action-islands fr-share-actions">${error}${save}</div>`;
+  const top=heading(state.title,state.page==='distribution'?'fr-distribution-title':'');
+  const noIncome=state.page==='distribution'&&!plan?empty('На этот месяц пока нет плана доходов.')+
+    actionButton('Добавить план дохода','distribution-add-plan'):'';
+  const uncategorized=state.page==='distribution'&&state.minimums.uncategorized?
+    panel(pair('Обязательные платежи без действующей категории',state.minimums.uncategorized)):'';
+  return top+(state.single?fixedMonth(state.period):monthControl(state.month))+
+    `<div class="np-body fr-distribution-body" data-section-scroll>${totals}${noIncome}${uncategorized}
+    <h2 class="fr-section-title fr-share-heading">${state.single?'Сумма и доля доходов':'Доли категорий'}</h2>${panels}</div>`+
+    `<div class="fr-action-islands fr-share-actions">${error}${save}</div>`;
 }
 
 export function goalCard(goal) {

@@ -32,11 +32,16 @@ const monthFormat=new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric'})
 const dateFormat=new Intl.DateTimeFormat('ru-RU',{dateStyle:'long'});
 const ruNumber=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
 export const dateText=date=>dateFormat.format(new Date(date+'T12:00:00')).replace(/ г\.$/,'');
-export const monthText=date=>monthFormat.format(date).replace(/ г\.$/,'');
+export const capitalizeMonth=label=>label.charAt(0).toLocaleUpperCase('ru-RU')+label.slice(1);
+export const monthText=date=>capitalizeMonth(monthFormat.format(date).replace(/ г\.$/,''));
 export const amountText=minor=>ruNumber.format(minor/100)+' ₽';
 const isoMonth=(y,m)=>String(y).padStart(4,'0')+'-'+String(m+1).padStart(2,'0');
 export const primary=(message,action,attr='')=>`<button type="button" class="fr-primary" data-action="${action}" ${attr}>${message}</button>`;
 export const heading=(title,kind='',side='',expandable=false)=>`<header class="fr-header"><button type="button" class="fr-back" data-action="back" aria-label="Назад">${icon('back')}</button><h1 class="fr-title ${kind}" ${expandable?'data-full-name':''}>${esc(title)}</h1>${side}</header>`;
+
+export function drawerDisclosure(title,content,extraClass=''){
+  return `<details class="fr-drawer-disclosure ${extraClass}"><summary>${esc(title)}${icon('down')}</summary>${content}</details>`;
+}
 
 export function drawer(surface,title,content) {
   const panelId='fr-'+surface+'-details';
@@ -179,7 +184,7 @@ export function rankedCategories(doc,kind) {
 
 export function categoryTileButton(category,attributes,{child=false,selected,detail='',label=category.name}={}) {
   return `<button type="button" class="${child?'fr-menu-item':'fr-operation-picker-choice'} fr-tile-choice" ${attributes}
-    ${selected===undefined?'':`aria-pressed="${selected}"`}><span class="fr-press-label">${esc(label)}</span>${detail}</button>`;
+    ${selected===undefined?'':`aria-pressed="${selected}"`}><span class="fr-press-label${child?' fr-category-line':''}" ${child?`title="${esc(label)}"`:''}>${esc(label)}</span>${detail}</button>`;
 }
 
 export function categoryTiles(items,{query='',expanded=new Set(),selected=()=>false,hidden=new Set(),row,chooseParentInside=false,directRow}) {
@@ -230,7 +235,7 @@ export function categoryRows(doc,kind,chosen,query,locked='',scope='operation',r
   const items=candidates.filter(c=>!locked||c.id===locked||c.parentId===locked);
   const selected=category=>category.id===chosen;
   const rows=categoryTiles(items,{query,expanded,selected,chooseParentInside:ranked==='quick',row:(category,child,label)=>
-    categoryTileButton(category,`${choice}="${esc(category.id)}"`,{child,selected:selected(category),label})});
+    categoryTileButton(category,`${choice}="${esc(category.id)}" ${scope==='operation'?'aria-haspopup="dialog" aria-keyshortcuts="Shift+F10"':''}`,{child,selected:selected(category),label})});
   return rows||(query.trim()? `<button type="button" class="fr-operation-picker-choice" ${action}="${menu}">${icon('plus')}<span>Создать «${esc(query.trim())}»</span></button>`
     :'<p class="fr-no-operations">Категорий пока нет.</p>');
 }
@@ -251,7 +256,8 @@ export function createCategoryScreen(form,parents) {
   if(form.sub&&!form.parentId){
     return heading('В какую категорию?')+`<div class="fr-payment-actions-list">${parentCategoryTiles(parents,id=>`data-parent="${id}"`)}</div>`;
   }
-  return heading(form.sub?'Новая подкатегория':'Новая категория')+`<div class="fr-create-body fr-body"><input class="fr-input" data-name value="${esc(form.name)}" placeholder="Название" aria-label="Название" autocomplete="off" maxlength="100"><p class="fr-create-error" role="alert">${esc(form.error)}</p></div>`+primary('Добавить','save-category',form.name.trim()?'':'disabled');
+  const title=form.editId?'Переименовать':form.sub?'Новая подкатегория':'Новая категория';
+  return heading(title)+`<div class="fr-create-body fr-body"><input class="fr-input" data-name value="${esc(form.name)}" placeholder="Название" aria-label="Название" autocomplete="off" maxlength="100"><p class="fr-create-error" role="alert">${esc(form.error)}</p></div>`+primary(form.editId?'Сохранить':'Добавить','save-category');
 }
 
 export function monthHeader(y,m){
@@ -309,12 +315,13 @@ export function withoutAccount(selected,attributes) {
   return `<button type="button" class="fr-operation-picker-choice fu-no-account" ${attributes} aria-pressed="${selected===null}">
     <span><span class="fr-press-label">Без счёта</span><span class="fr-payment-actions-parent">Остатки счетов не изменятся</span></span></button>`;
 }
-export function accounts(doc,balances,selected,operationKind,{shortfall=0,transfer=false,primaryId=''}={}){
+export function accounts(doc,balances,selected,operationKind,{shortfall=0,transfer=false,primaryId='',canCreate=false}={}){
   const rows=accountChoices(doc,balances,selected,operationKind,primaryId)+withoutAccount(selected,'data-account=""');
   const warning=shortfall?`<aside class="fr-funds-warning">
     <div role="status"><strong>Не хватает ${amountText(shortfall)}</strong><p>Выберите другой счёт${transfer?' или сделайте перевод':''}.</p></div>
     ${transfer?'<button type="button" class="fr-section-secondary" data-action="fund-expense">Сделать перевод</button>':''}</aside>`:'';
-  return heading('Счёт')+`<div class="fr-payment-actions-list">${warning}${rows||'<p class="fr-no-operations">Нет доступных счетов.</p>'}</div>`;
+  const create=canCreate?'<button type="button" class="fr-section-secondary" data-action="operation-account-new">Создать счёт</button>':'';
+  return heading('Счёт')+`<div class="fr-payment-actions-list">${warning}${create}${rows}</div>`;
 }
 
 export function categoryLabel(doc,id) {
@@ -334,10 +341,10 @@ export function review(doc,draft,previous,dirty,error,busy,archived=false,refund
   return heading(labels[draft.kind],draft.kind)+`<div class="fr-review-body">
 <div class="fr-review-card">
 ${reviewRow('amount','Изменить сумму',enteredMoney(draft.amount),'pencil','fr-review-money',readonly)}
-${reviewRow('category','Выбрать категорию',parent&&quickReview?`<span class="fr-review-category-path">${esc(parent)} → ${esc(name)}</span>`:esc(name)+(parent?`<span class="fr-payment-actions-parent">${esc(parent)}</span>`:''),'pencil','',readonly)}
+${reviewRow('category','Выбрать категорию',parent?`<span class="fr-review-category-path">${quickReview?esc(parent)+' → ':''}${esc(name)}</span>`+(quickReview?'':`<span class="fr-payment-actions-parent">${esc(parent)}</span>`):esc(name),'pencil','',readonly)}
 ${reviewRow('date','Изменить дату',esc(draft.date===quickReview?.today?'Сегодня':dateText(draft.date)),'calendar','',readonly)}
-${(hasAccounts||account||quickReview)?reviewRow('account','Выбрать счёт операции',account?accountFieldContents(account.name,accountType(account)):'Без счёта','account','fr-account',readonly||!hasAccounts&&!account):''}
-${statementDue||statement&&quickReview?reviewRow('credit-date','Изменить срок погашения по выписке',statementDue?`До ${esc(dateText(statementDue))} по выписке`:'Указать срок по выписке','calendar','',readonly):''}
+${(!previous||hasAccounts||account)?reviewRow('account','Выбрать счёт операции',account?accountFieldContents(account.name,accountType(account)):'Без счёта','account','fr-account',readonly):''}
+${statementDue||statement&&!previous?reviewRow('credit-date','Изменить срок погашения по выписке',statementDue?`До ${esc(dateText(statementDue))} по выписке`:'Указать срок по выписке','calendar','',readonly):''}
 <button type="button" class="fr-review-row fr-editable-row fr-note-link" data-edit="note"><span class="fr-press-label">${draft.note?'Заметка':'Добавить заметку'}</span>${draft.note?'<span class="fr-note-present" aria-hidden="true"></span>':''}</button>
 </div>${history}${previous?`<div class="fr-operation-actions">${refundable&&!readonly?'<button type="button" class="fr-history-link" data-action="refund">Записать возврат</button>':''}${previous.cancelled?'<p class="fr-no-operations">Операция отменена</p>':archived?'<p class="fr-no-operations">Счёт в архиве</p>':'<button type="button" class="fr-cancel-link" data-action="cancel">Отменить операцию</button>'}</div>`:''}<p class="fr-create-error" role="alert">${esc(error)}</p></div>`+
   (previous?.cancelled||archived?'':primary('Сохранить','save',busy||previous&&!dirty?'disabled':''));
@@ -376,8 +383,8 @@ export function operationRows(doc,rows,query='',categoryContext=''){
     const accountPath=destination?[account,destination].filter(Boolean).join(' → '):account;
     const compact=categoryContext&&!category.parent;
     return group+`<button type="button" class="fr-operation-row ${categoryContext?'fu-category-operation':''} ${compact?'fr-operation-compact':''} ${o.cancelled?'fr-cancelled':o.kind}" data-operation="${esc(o.id)}">
-      ${!categoryContext?`<span class="fr-operation-name"><span class="fr-press-label">${type}</span></span>`:category.parent?`<span class="fr-operation-name"><span class="fr-press-label">${esc(category.name)}</span></span>`: ''}<span class="fr-operation-amount${compact?' fr-press-label':''}">${['income','refund'].includes(o.kind)?'+':o.kind==='expense'?'−':''}${amountText(categoryContext&&part?part.amount:o.amount)}</span>
-      ${categoryName&&!categoryContext?`<span class="fr-operation-category"><span class="fr-press-label">${esc(category.name)}</span>${category.parent?`<small>${esc(category.parent)}</small>`:''}</span>`:''}
+      ${!categoryContext?`<span class="fr-operation-name"><span class="fr-press-label">${type}</span></span>`:category.parent?`<span class="fr-operation-name"><span class="fr-press-label fr-category-line" title="${esc(category.name)}">${esc(category.name)}</span></span>`: ''}<span class="fr-operation-amount${compact?' fr-press-label':''}">${['income','refund'].includes(o.kind)?'+':o.kind==='expense'?'−':''}${amountText(categoryContext&&part?part.amount:o.amount)}</span>
+      ${categoryName&&!categoryContext?`<span class="fr-operation-category"><span class="fr-press-label${category.parent?' fr-category-line':''}" ${category.parent?`title="${esc(category.name)}"`:''}>${esc(category.name)}</span>${category.parent?`<small>${esc(category.parent)}</small>`:''}</span>`:''}
       ${accountPath?`<span class="fr-operation-account">${esc(accountPath)}</span>`:''}
       ${o.cancelled?'<span class="fr-operation-status">Операция отменена</span>':''}</button>`;
   }).join('')||`<p class="fr-no-operations">${q?'Операции не найдены.':'Операций пока нет.'}</p>`;
