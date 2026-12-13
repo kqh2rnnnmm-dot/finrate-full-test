@@ -237,7 +237,7 @@ try{
     assert.equal(marker.left,0);
     assert.equal(marker.height,20);
     assert.ok(Math.abs(marker.spentWidth-marker.width/2)<1);
-    assert.equal(marker.color,mode==='dark'?'rgb(243, 167, 177)':'rgb(164, 62, 71)');
+    assert.equal(marker.color,mode==='dark'?'rgb(243, 167, 177)':'rgb(202, 129, 140)');
     await page.locator('[data-test-meter]').evaluate(el=>el.remove());
     await page.locator('[data-action=month-result-info]').click();
     await page.getByRole('dialog').waitFor();

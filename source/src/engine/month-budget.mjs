@@ -1,6 +1,7 @@
 import {creditLedger} from './credit.mjs';
 import {addSafe, addCategory, rename, fail, totals} from './model.mjs';
 import {incomeOccurrences} from './planning.mjs';
+import {paymentOccurrences} from './scheduled-payments.mjs';
 
 const empty = () => ({rates: [], goals: [], assignments: [], excludeSavings: true, step: 1});
 const data = d => d.monthBudget || empty();
@@ -18,6 +19,45 @@ export const monthEnd = month => {
   date.setUTCMonth(date.getUTCMonth()+1,0);
   return date.toISOString().slice(0,10);
 };
+
+export function allocationAmount(plan,bps) {
+  return Number(BigInt(plan)*BigInt(bps)/10000n);
+}
+export function minimumShare(plan,minimum) {
+  if(!plan)return 0;
+  return Number((BigInt(Math.min(minimum,plan))*10000n+BigInt(plan)-1n)/BigInt(plan));
+}
+export function monthlyPaymentMinimums(d,month) {
+  const active=new Set(expenseCategories(d).map(c=>c.id));
+  const byCategory=new Map();
+  let total=0, uncategorized=0;
+  for(const row of paymentOccurrences(d,month+'-01',monthEnd(month))){
+    if(row.skipped)continue;
+    total=addSafe(total,row.amount);
+    const root=categoryRoot(d,row.categoryId);
+    if(!active.has(root)){
+      uncategorized=addSafe(uncategorized,row.amount);
+      continue;
+    }
+    const entry=byCategory.get(root)||{amount:0,rows:[]};
+    entry.amount=addSafe(entry.amount,row.amount);
+    entry.rows.push(row);
+    byCategory.set(root,entry);
+  }
+  return {total,uncategorized,byCategory};
+}
+
+export function distributionAmounts(expected, minimums, shares) {
+  const amounts=new Map();
+  let allocated=minimums.uncategorized;
+  for(const [id,bps] of Object.entries(shares)){
+    const amount=Math.max(allocationAmount(expected,bps),minimums.byCategory.get(id)?.amount||0);
+    amounts.set(id,amount);
+    allocated=addSafe(allocated,amount);
+  }
+  return {amounts,allocated,free:Math.max(0,expected-allocated),
+    incomeGap:Math.max(0,minimums.total-expected),allocationGap:Math.max(0,allocated-expected)};
+}
 
 function ratesAt(d, month) {
   return data(d).rates.filter(v => v.month <= month).at(-1)?.shares || {};
@@ -219,6 +259,7 @@ export function monthlyOverview(d,month) {
   const from = month+'-01', to = monthEnd(month);
   const fact=totals(d,{from,to});
   const expected = sum(incomeOccurrences(d,from,to).map(r=>r.amount));
+  const paymentMinimums=monthlyPaymentMinimums(d,month);
   const receipts=plannedReceipts(d).filter(receipt=>receipt.date>=from&&receipt.date<=to);
   const planned=sum(receipts.map(receipt=>receipt.amount));
   const goalInfo=savings(d).filter(g=>!g.closed);
@@ -230,11 +271,17 @@ export function monthlyOverview(d,month) {
   }
   const historical=d.categories.filter(c=>c.deletedAt&&c.type==='expense'&&!c.parentId&&
     (spent.get(c.id)||month<c.deletedAt.slice(0,7)&&rateAt(d,c.id,month)));
-  const categories = [...expenseCategories(d),...historical].map(c=>{
+  const activeCategories=expenseCategories(d);
+  const baseShares=Object.fromEntries(activeCategories.map(c=>[c.id,rateAt(d,c.id,month)]));
+  const distribution=distributionAmounts(expected,paymentMinimums,baseShares);
+  const categories = [...activeCategories,...historical].map(c=>{
     const bps = c.deletedAt&&month>=c.deletedAt.slice(0,7)?0:rateAt(d,c.id,month);
-    const plan=Number(BigInt(expected)*BigInt(bps)/10000n);
-    const funded=expected?Number(BigInt(plan)*BigInt(Math.min(planned,expected))/BigInt(expected)):0;
-    return {...c,bps,plan,funded,spent:Math.max(0,spent.get(c.id)||0),savings:savingsIds.has(c.id)};
+    const manual=allocationAmount(expected,bps);
+    const plan=distribution.amounts.get(c.id)??manual;
+    const fundable=distribution.allocationGap?manual:plan;
+    const funded=expected?Number(BigInt(fundable)*BigInt(Math.min(planned,expected))/BigInt(expected)):0;
+    return {...c,bps:Math.max(bps,minimumShare(expected,paymentMinimums.byCategory.get(c.id)?.amount||0)),
+      plan,funded,spent:Math.max(0,spent.get(c.id)||0),savings:savingsIds.has(c.id)};
   }).sort((a,b)=>Number(b.bps>0)-Number(a.bps>0)||a.name.localeCompare(b.name,'ru'));
   const reservedForMonth=sum(goalInfo.map(goal=>{
     const assigned=sum(goalFunding(d,goal,receipts).filter(a=>a.date>=from&&a.date<=to).map(a=>a.amount));
@@ -242,5 +289,5 @@ export function monthlyOverview(d,month) {
   }));
   const excludeSavings=data(d).excludeSavings;
   return {...fact,...availableMoney(d),month,expected,planned,additional:Math.max(0,fact.income-planned),
-    result:addSafe(fact.result,excludeSavings?-reservedForMonth:0),excludeSavings,reservedForMonth,categories};
+    result:addSafe(fact.result,excludeSavings?-reservedForMonth:0),excludeSavings,reservedForMonth,categories,paymentMinimums};
 }

@@ -1,4 +1,4 @@
-export function bindBottomNav(nav, activate) {
+export function bindBottomNav(nav, activate, openPlanSettings) {
   if (!nav) return;
 
   const screen = nav.parentElement;
@@ -7,8 +7,14 @@ export function bindBottomNav(nav, activate) {
   const buttons = [...nav.querySelectorAll('button')];
   const current = nav.querySelector('[aria-current=page]');
   const highlight = nav.querySelector('.fr-tab-highlight');
+  const plan = nav.querySelector('[data-action=tab-plan]');
   let gesture;
   let suppressClick = false;
+
+  function cancelHold() {
+    clearTimeout(gesture?.hold);
+    plan.removeAttribute('data-tab-holding');
+  }
 
   function paint(x) {
     const {rail, tabs} = gesture;
@@ -49,6 +55,14 @@ export function bindBottomNav(nav, activate) {
       tabs,
       from: tabs.find(tab => tab.button === current)
     };
+    if (plan.contains(event.target)) {
+      plan.setAttribute('data-tab-holding', '');
+      gesture.hold = setTimeout(() => {
+        finish(event, false);
+        suppressClick = true;
+        if (plan.isConnected) openPlanSettings(plan);
+      }, 500);
+    }
     if (current.contains(event.target)) {
       paint(gesture.from.center);
       nav.setAttribute('data-tab-drag', '');
@@ -61,6 +75,7 @@ export function bindBottomNav(nav, activate) {
       const horizontal = Math.abs(event.clientX - gesture.x);
       const vertical = Math.abs(event.clientY - gesture.y);
       if (Math.max(horizontal, vertical) < 6) return;
+      cancelHold();
       if (vertical > horizontal) {
         finish(event, false);
         return;
@@ -87,6 +102,7 @@ export function bindBottomNav(nav, activate) {
     const inRange = event.clientY >= rail.top - 24 && event.clientY <= rail.bottom + 24;
     if (commit && inRange && moving) paint(event.clientX);
     const target = gesture.target;
+    cancelHold();
     gesture.arrival?.cancel();
     gesture = null;
     target?.removeAttribute('data-drag-target');
@@ -103,6 +119,15 @@ export function bindBottomNav(nav, activate) {
   });
   screen.addEventListener('pointerleave', event => {
     if (!nav.hasPointerCapture(event.pointerId)) finish(event, false);
+  });
+  plan.addEventListener('contextmenu', event => {
+    event.preventDefault();
+    if (event.button === 2 && event.pointerType !== 'touch') openPlanSettings(plan);
+  });
+  plan.addEventListener('keydown', event => {
+    if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+    event.preventDefault();
+    openPlanSettings(plan);
   });
   screen.addEventListener('click', event => {
     if (!suppressClick || event.detail === 0) return;

@@ -2,13 +2,12 @@ import {addSafe,cashFlowKind,totals} from './engine/model.mjs';
 import {availableMoney,monthEnd,savings} from './engine/month-budget.mjs';
 import {incomeOccurrences} from './engine/planning.mjs';
 import {paymentDue,paymentOccurrences} from './engine/scheduled-payments.mjs';
-import {amountText,drawer,esc,heading,icon,recentOperationRows} from './screens.mjs';
+import {amountText,capitalizeMonth,drawer,drawerDisclosure,esc,heading,icon,monthHeader,monthText,recentOperationRows} from './screens.mjs';
 
-const fullMonth = new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric',timeZone:'UTC'});
 const shortMonth = new Intl.DateTimeFormat('ru-RU',{month:'short',timeZone:'UTC'});
 const compactDate = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',timeZone:'UTC'});
 const monthDate = month => new Date(month+'-01T12:00:00Z');
-const monthName = month => fullMonth.format(monthDate(month)).replace(/ г\.$/,'');
+const monthName = month => monthText(new Date(month+'-15T12:00:00'));
 const range = month => ({from:month+'-01',to:monthEnd(month)});
 function shiftMonth(month,delta) {
   const d=monthDate(month);
@@ -20,7 +19,7 @@ function shiftMonth(month,delta) {
 const cash = value => '<strong class="fr-exact-money" data-drawer-money>'+amountText(value)+'</strong>';
 const signed = value => (value>0?'+':'')+amountText(value);
 const sectionLink = (action,label,detail,mark) => `<button type="button" class="fr-experience-link" data-action="${action}">
-  <span class="fr-experience-icon">${icon(mark)}</span><span class="fr-experience-link-copy"><strong><span class="fr-press-label">${label}</span></strong>
+  ${mark?'<span class="fr-experience-icon">'+icon(mark)+'</span>':''}<span class="fr-experience-link-copy"><strong><span class="fr-press-label">${label}</span></strong>
   <small>${detail}</small></span>${icon('forward')}</button>`;
 
 export const drawerRow=(action,label,value='')=>`<button type="button" class="fr-drawer-row" data-action="${action}"
@@ -29,7 +28,7 @@ export const drawerRow=(action,label,value='')=>`<button type="button" class="fr
 export function bottomNav(current) {
   const tabs=[['home','Главная','home'],['operations','Операции','history'],['summary','Сводка','report'],['plan','План','plan']];
   return `<nav class="fr-bottom-nav" aria-label="Основные разделы"><div class="fr-tab-highlight" aria-hidden="true"></div>${tabs.map(([page,label,mark])=>
-    `<button type="button" data-action="tab-${page}" ${page===current?'aria-current="page"':''}>${icon(mark)}<span>${label}</span></button>`).join('')}</nav>`;
+    `<button type="button" data-action="tab-${page}" ${page===current?'aria-current="page"':''} ${page==='plan'?'aria-description="Удержание открывает настройки плана" aria-keyshortcuts="Shift+F10"':''}>${icon(mark)}<span>${label}</span></button>`).join('')}</nav>`;
 }
 
 export function homeScreen(document,today,demo) {
@@ -59,59 +58,80 @@ export function homeScreen(document,today,demo) {
       <strong class="fr-home-number" data-drawer-money>${hasFacts?signed(facts.result):'Пока нет операций'}</strong></div>
     <div class="fr-drawer-totals"><div><span>Доходы</span>${cash(facts.income)}</div><div><span>Расходы</span>${cash(facts.expense)}</div></div>
     <div class="fr-drawer-list fr-choice-list">${balance}
-    ${recentRows?`<details class="fr-drawer-disclosure"><summary>Последние операции${icon('down')}</summary><div>${recentRows}</div></details>`:''}
+    ${recentRows?drawerDisclosure('Последние операции',`<div>${recentRows}</div>`):''}
     ${!demo&&!hasAccount&&!recent.length?drawerRow('demo-enter','Посмотреть на примере'):''}</div>`);
 }
 
 const sumPlan = (rows, key) => rows.reduce((sum,row)=>addSafe(sum,row[key]),0);
 
-function planProgress(label, verb, rows, doneKey) {
+function planProgress(label, rows, doneKey, {doneLabel, remainingLabel, emptyLabel, fullLabel, waitingLabel}) {
   const planned=sumPlan(rows,'amount');
   const done=sumPlan(rows,doneKey);
+  const remaining=sumPlan(rows,'remaining');
+  const waiting=!done&&remaining===planned;
+  const complete=done===planned&&remaining===0;
+  const status=!planned?emptyLabel:waiting?waitingLabel:complete?fullLabel:
+    `<span>${doneLabel} ${amountText(done)}</span>${remaining>0?`<span>${remainingLabel} ${amountText(remaining)}</span>`:''}`;
   return `<div>
-    <span>${label}</span>${cash(sumPlan(rows,'remaining'))}
-    ${planned>0?`<div class="fr-plan-progress">
-      <progress class="fr-goal-meter" max="${planned}" value="${Math.min(done,planned)}" aria-hidden="true"></progress>
-      <small><span class="fr-exact-money" data-drawer-money>${verb} ${amountText(done)}</span>
-        <span class="fr-exact-money" data-drawer-money>из ${amountText(planned)}</span></small>
-    </div>`:''}
+    <span>${label}</span>${cash(planned)}
+    <progress class="fr-goal-meter" max="${planned||1}" value="${Math.min(done,planned)}" aria-hidden="true"></progress>
+    <small class="fr-plan-progress">${status}</small>
   </div>`;
 }
 
-export function planScreen(document,today) {
-  const month=today.slice(0,7);
+export const planEventOrders=Object.freeze({
+  date:'По дате',income:'Сначала доходы',payment:'Сначала расходы',name:'По алфавиту'
+});
+const compareEventNames=new Intl.Collator('ru',{sensitivity:'base'}).compare;
+
+export function planScreen(document,today,month=today.slice(0,7),order='date') {
+  const isCurrent=month===today.slice(0,7);
   const {from,to}=range(month);
   const plannedIncome=incomeOccurrences(document,from,to).filter(row=>row.status!=='skipped'||row.received>0);
-  const incomes=plannedIncome.filter(row=>row.remaining>0);
   const plannedBills=paymentOccurrences(document,from,to).filter(row=>!row.skipped);
-  const bills=paymentDue(document,month,today);
-  const overdue=sumPlan(bills.filter(row=>row.date<from),'remaining');
-  const goals=savings(document).filter(row=>!row.closed);
+  const bills=isCurrent?paymentDue(document,month,today):plannedBills;
+  const overdue=isCurrent?sumPlan(bills.filter(row=>row.date<from),'remaining'):0;
+  const goals=isCurrent?savings(document).filter(row=>!row.closed):[];
   const accumulated=sumPlan(goals,'accumulated');
   const hasMonthlyPlan=plannedIncome.length||plannedBills.length;
-  return heading('План')+`<main class="np-body fr-plan-experience">
-    <p class="fr-plan-period">${esc(monthName(month))}</p>
+  const period=monthHeader(Number(month.slice(0,4)),Number(month.slice(5,7))-1);
+  return heading('План')+period+`<main class="np-body fr-plan-experience">
     ${hasMonthlyPlan?`<div class="fr-plan-totals">
-      ${planProgress('Осталось получить','Получено',plannedIncome,'received')}
-      ${planProgress('К оплате до конца месяца','Оплачено',plannedBills,'paid')}
+      ${planProgress('План доходов',plannedIncome,'received',{
+        doneLabel:'Получено',remainingLabel:'Осталось получить',emptyLabel:'Нет поступлений в плане',
+        fullLabel:'Получено полностью',waitingLabel:'Ожидается вся сумма'
+      })}
+      ${planProgress('План расходов',plannedBills,'paid',{
+        doneLabel:'Оплачено',remainingLabel:'К оплате',emptyLabel:'Нет платежей в плане',
+        fullLabel:'Оплачено полностью',waitingLabel:'К оплате вся сумма'
+      })}
     </div>`:'<p class="fr-plan-empty">На этот месяц пока ничего не запланировано.</p>'}
+    ${sectionLink('plan-distribution','Распределение доходов','Распределить план доходов по категориям')}
     ${overdue?`<div class="fr-plan-overdue"><span>Просрочено за прошлые месяцы</span>${cash(overdue)}</div>`:''}
     ${goals.length?`<div class="fr-plan-savings"><span>Накоплено по активным целям</span>${cash(accumulated)}</div>`:''}
-  </main>`+planDrawer(document,today,month,to,incomes,bills);
+  </main>`+planDrawer(document,today,month,to,plannedIncome,bills,isCurrent,order);
 }
 
-function planDrawer(document,today,month,to,incomes,bills) {
-  const horizon=new Date(today+'T12:00:00Z');
-  horizon.setUTCDate(horizon.getUTCDate()+30);
-  const end=horizon.toISOString().slice(0,10);
-  const next=shiftMonth(month,1);
-  const upcoming=next&&end>to?{
-    bills:paymentOccurrences(document,next+'-01',end).filter(row=>row.remaining>0),
-    incomes:incomeOccurrences(document,next+'-01',end).filter(row=>row.remaining>0)
-  }:{bills:[],incomes:[]};
-  const byDate=(a,b)=>a.date.localeCompare(b.date);
-  const deadlines=[...[...incomes,...upcoming.incomes].map(row=>({...row,kind:'income'})),
-    ...[...bills,...upcoming.bills].map(row=>({...row,kind:'payment'}))].sort(byDate);
+function planDrawer(document,today,month,to,incomes,bills,isCurrent,order) {
+  if(isCurrent){
+    incomes=incomes.filter(row=>row.remaining>0);
+    const horizon=new Date(today+'T12:00:00Z');
+    horizon.setUTCDate(horizon.getUTCDate()+30);
+    const end=horizon.toISOString().slice(0,10);
+    const next=shiftMonth(month,1);
+    if(next&&end>to){
+      bills=[...bills,...paymentOccurrences(document,next+'-01',end).filter(row=>row.remaining>0)];
+      incomes=[...incomes,...incomeOccurrences(document,next+'-01',end).filter(row=>row.remaining>0)];
+    }
+  }
+  const priority=order==='income'||order==='payment';
+  const compare=(a,b)=>{
+    const first=order==='name'?compareEventNames(a.name,b.name):
+      priority?Number(b.kind===order)-Number(a.kind===order):0;
+    return first||a.date.localeCompare(b.date);
+  };
+  const deadlines=[...incomes.map(row=>({...row,kind:'income'})),
+    ...bills.map(row=>({...row,kind:'payment'}))].sort(compare);
   const rows=deadlines.map(row=>`<button type="button" class="fr-deadline" data-action="plan-${row.kind}" data-id="${esc(row.id)}">
     <span class="fr-experience-icon" aria-hidden="true">${icon(row.kind==='income'?'income':'plan')}</span>
     <span class="fr-deadline-main">
@@ -119,20 +139,31 @@ function planDrawer(document,today,month,to,incomes,bills) {
       <time datetime="${esc(row.date)}">${esc(compactDate.format(new Date(row.date+'T12:00:00Z')))}</time>
     </span>
     <span class="fr-deadline-total">
-      ${cash(row.remaining)}
-      <small>${row.kind==='income'?'Поступление':row.date<today?'Просрочено':'Платёж'}</small>
+      ${cash(isCurrent?row.remaining:row.amount)}
+      <small${isCurrent&&row.kind==='payment'&&row.date<today?' class="fr-overdue"':''}>${planEventStatus(row,today,isCurrent)}</small>
     </span></button>`).join('');
   return drawer('plan','Шторка раздела «План»',
-    `<details class="fr-drawer-disclosure fr-plan-management">
-      <summary>Управление планом${icon('down')}</summary>
-      <div class="fr-plan-links">
+    drawerDisclosure('Управление планом',`<div class="fr-plan-links">
         ${sectionLink('income-plans','Планы доходов','Запланировать и распределить доход','income')}
         ${sectionLink('payments','Платежи','Разовые и регулярные платежи','plan')}
         ${sectionLink('savings','Накопления','Цели и история накоплений','wallet')}
-      </div>
-    </details>
-    <h2 class="fr-plan-events-heading">Ближайшие события</h2>
+      </div>`,'fr-plan-management')+
+    `<h2 class="fr-plan-events-heading">${isCurrent?'Ближайшие события':'События месяца'}</h2>
     ${rows?'<div class="fr-drawer-list">'+rows+'</div>':'<p class="fr-plan-empty">Запланированные поступления и платежи появятся здесь.</p>'}`);
+}
+
+function planEventStatus(row,today,isCurrent) {
+  const isIncome=row.kind==='income';
+  if(!isCurrent){
+    const done=isIncome?row.received:row.paid;
+    if(done>0){
+      const verb=isIncome?'Получено':'Оплачено';
+      return verb+' '+amountText(done)+(row.remaining>0?'<br>Осталось '+amountText(row.remaining):'');
+    }
+    if(isIncome&&row.status!=='open')return 'Закрыто';
+    if(isIncome&&row.date<today)return 'Не получено';
+  }
+  return isIncome?'Поступление':row.date<today?'Просрочено':'Платёж';
 }
 
 export function trendScreen(document,month,currentMonth) {
@@ -166,7 +197,7 @@ export function trendScreen(document,month,currentMonth) {
       ${metrics.map((row,index)=>`<button type="button" class="fr-period-choice" data-section-action="trend-month" data-id="${row.key}"
         aria-pressed="${row.key===month}" ${row.key===currentMonth?'aria-current="true"':''} aria-label="${esc(monthName(row.key))}, доходы ${amountText(row.income)}, расходы ${amountText(row.expense)}">
         <span class="fr-trend-bars" aria-hidden="true"><i style="--bar-height:${offset(row.income)}"></i><i style="--bar-height:${offset(row.expense)}" ${row.expense<0?'data-refund':''}></i></span>
-        <span class="fr-period-label">${esc(shortMonth.format(monthDate(row.key)).replace('.',''))}
+        <span class="fr-period-label">${esc(capitalizeMonth(shortMonth.format(monthDate(row.key))).replace('.',''))}
           ${index===0||row.key.endsWith('-01')?`<small>${row.key.slice(0,4)}</small>`:''}</span></button>`).join('')}
       </div>
       ${metrics.some(row=>row.expense<0)?'<p class="fr-trend-note">Пунктирная отметка означает, что возвраты за месяц превысили расходы.</p>':''}

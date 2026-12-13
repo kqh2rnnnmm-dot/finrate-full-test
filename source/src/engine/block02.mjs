@@ -55,11 +55,38 @@ export function deleteAccount(d,id,today) {
 export function setOpening(d,id,amount){return atomic(d,n=>{if(!Number.isSafeInteger(amount))fail('AMOUNT');const a=n.accounts.find(x=>x.id===id);if(!a)fail('NOT_FOUND');if(isCredit(a))fail('CREDIT_DUE');n.accountEdits.push({id:uid(),at:now(),accountId:id,before:copy(a)});a.opening=amount;if(d.schema>=4)assertSpending(d,n);});}
 export function reconcileAccount(d,id,amount,date=localDate(),requestId=uid()){const delta=amount-balances(d)[id];if(!delta)return false;return atomic(d,n=>{if(isCredit(n.accounts.find(x=>x.id===id))&&delta<0)fail('CREDIT_DUE');if(isCredit(n.accounts.find(x=>x.id===id))&&amount>0)fail('CREDIT_OVERPAY');const result=post(n,{id:requestId,kind:'adjustment',accountId:id,date,amount:delta});if(d.schema>=4){assertSpending(d,n);assertKnownCreditDates(d,n);}return result;});}
 function taxSnapshot(d,action){const row={id:uid(),at:now(),action,afterRevision:d.revision+1,before:{planningIncomeCategories:(d.planning?.incomes||[]).map(x=>({id:x.id,categoryId:x.categoryId})),categories:copy(d.categories),links:d.operations.map(o=>({id:o.id,allocations:copy(o.allocations)})),drafts:copy(d.drafts)}};d.categoryEdits.push(row);return row;}
+export function categoryNestBlock(d,category){
+ if(!category||category.deletedAt||category.archived||category.mergedInto)return 'unavailable';
+ if(category.parentId)return 'subcategory';
+ const {id}=category;
+ const usesCategory=row=>row?.categoryId===id;
+ const usesAllocation=op=>op?.allocations?.some(usesCategory);
+ const budget=d.monthBudget;
+ if(d.categories.some(c=>c.parentId===id))return 'children';
+ if(d.categories.some(c=>c.mergedInto===id))return 'merged';
+ if(d.operations.some(usesAllocation)||d.operationEdits.some(edit=>usesAllocation(edit.before)))return 'operations';
+ if(d.drafts.some(({form})=>[form.categoryId,form.subcategoryId,form.feeCategoryId].includes(id)||form.split?.some(usesCategory)))return 'drafts';
+ if(d.planning?.incomes.some(row=>usesCategory(row)||row.schedules?.some(usesCategory))||
+  d.planning?.occurrences.some(usesCategory)||d.payments?.plans.some(plan=>plan.versions.some(usesCategory))||
+  d.payments?.occurrences.some(usesCategory))return 'plans';
+ if(budget?.goals.some(usesCategory)||budget?.assignments.some(usesCategory)||
+  budget?.rates.some(row=>Object.hasOwn(row.shares,id))||
+  Object.values(budget?.monthShares||{}).some(shares=>Object.hasOwn(shares,id)))return 'budget';
+ return null;
+}
 export function categoryAction(d,id,action,{name,parentId}={}){return atomic(d,n=>{const c=n.categories.find(x=>x.id===id);if(!c||c.deletedAt||c.mergedInto)fail('NOT_FOUND');taxSnapshot(n,action);
  if(action==='rename')rename(n,'categories',id,name);
  else if(action==='archive')archive(n,'categories',id);
  else if(action==='restore'){if(c.parentId&&n.categories.find(p=>p.id===c.parentId)?.archived)fail('CATEGORY_PARENT');c.archived=false;n.categories.filter(x=>x.parentId===id&&!x.deletedAt&&!x.mergedInto).forEach(x=>x.archived=false);}
  else if(action==='move'){const p=n.categories.find(x=>x.id===parentId);if(!c.parentId||!p||p.parentId||p.archived||p.mergedInto||p.type!==c.type)fail('CATEGORY_PARENT');c.parentId=parentId;}
+ else if(action==='nest'){
+  if(categoryNestBlock(n,c))fail('CATEGORY_IN_USE');
+  const p=n.categories.find(x=>x.id===parentId);
+  if(!p||p===c||p.parentId||p.archived||p.deletedAt||p.mergedInto||p.type!==c.type||
+    n.monthBudget?.goals.some(goal=>goal.categoryId===p.id))fail('CATEGORY_PARENT');
+  if(n.categories.some(x=>x.parentId===p.id&&!x.deletedAt&&normalized(x.name)===normalized(c.name)))fail('NAME_EXISTS');
+  c.parentId=p.id;
+ }
  else fail('SCHEMA');return id;
  });}
 export function affectedOperations(d,ids){const set=new Set(ids);return d.operations.filter(o=>o.allocations.some(a=>set.has(a.categoryId))).length;}
