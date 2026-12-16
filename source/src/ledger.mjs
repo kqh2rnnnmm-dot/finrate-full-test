@@ -1,3 +1,4 @@
+import {receiptTotalLimit} from './engine/receipt-policy.mjs';
 import {clearedFirstUse} from './engine/reset-policy.mjs';
 import {FinRate} from './engine/service.mjs';
 import {createStore} from './engine/store.mjs';
@@ -10,7 +11,8 @@ import {demoMode,populateDemo} from './demo.mjs';
 
 export const dataUsedKey = 'finrate-fu-data-used'+(demoMode?'-demo':'');
 export const reviewHelpKey = 'finrate-operation-review-help-v1'+(demoMode?'-demo':'');
-const store = createStore(demoMode?'finrate-full-demo-v1':'finrate-full-test-restart-v1');
+const database = demoMode?'finrate-full-demo-v1':'finrate-full-test-restart-v1';
+const store = createStore(database);
 const engine = new FinRate(store);
 
 function emptyDocument(currency) {
@@ -79,6 +81,24 @@ export const fact = range => totals(document(),range);
 export const addOperationCategory = entry => engine.mutate('category.add',doc=>addCategory(doc,entry));
 export const cancel = id => engine.mutate('operation.cancel',doc=>cancelOperation(doc,id));
 
+function checkReceiptSpace(doc,id,receipt) {
+  if(!receipt)return;
+  const used=doc.operations.reduce((total,row)=>total+(row.id===id?0:row.receipt?.length||0),0);
+  if(used+receipt.length>receiptTotalLimit)fail('RECEIPT_SPACE');
+}
+
+export function saveReceipt(previous,receipt) {
+  return engine.mutate('operation.edit',doc=>{
+    const row=doc.operations.find(item=>item.id===previous.id);
+    if(!row||JSON.stringify(row)!==JSON.stringify(previous))fail('EDIT_STALE');
+    if(row.kind!=='expense'||row.cancelled||doc.accounts.some(a=>a.id===row.accountId&&a.archived))fail('SELECTION');
+    if(row.receipt===(receipt||undefined))return false;
+    checkReceiptSpace(doc,row.id,receipt);
+    if(receipt)row.receipt=receipt;
+    else delete row.receipt;
+  });
+}
+
 export function save(draft, previous) {
   return engine.mutate(previous?'operation.edit':'operation.add',doc=>{
     const category = doc.categories.find(item=>item.id===draft.categoryId);
@@ -92,9 +112,10 @@ export function save(draft, previous) {
     const creditFunding=credit&&draft.kind==='expense'&&(previous?.creditFunding==='purchase'||previous?.accountId!==account.id)?'purchase':undefined;
     const allocations=previous?.amount===amount&&previous.allocations[0]?.categoryId===draft.categoryId?
       previous.allocations:[{categoryId:draft.categoryId,amount}];
+    if(draft.receipt!==previous?.receipt)checkReceiptSpace(doc,draft.id,draft.receipt);
     return saveOperation(doc,{
       id:draft.id, kind:draft.kind, accountId:draft.accountId, date:draft.date,
-      amount, note:draft.note, creditFunding, creditDueDate:credit?draft.creditDueDate||undefined:'', allocations
+      amount, note:draft.note, receipt:draft.receipt||null, creditFunding, creditDueDate:credit?draft.creditDueDate||undefined:'', allocations
     },previous?{editId:previous.id,editBase:JSON.stringify(previous)}:undefined);
   });
 }

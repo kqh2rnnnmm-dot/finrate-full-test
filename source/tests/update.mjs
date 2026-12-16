@@ -61,7 +61,7 @@ const shot=(page,name)=>page.locator('.fr-app').screenshot({path:join(results,na
 async function coherent(page,info){
   assert.equal(await root(page).getAttribute('data-build'),info.id);
   assert.equal(await root(page).getAttribute('data-release'),info.release);
-  assert.equal(await page.locator('script[src]').getAttribute('src'),'./app-'+info.id+'.js');
+  assert.equal(await page.locator('script[src*="app-"]').getAttribute('src'),'./app-'+info.id+'.js');
   assert.equal(await page.locator('link[rel=stylesheet]').getAttribute('href'),'./styles-'+info.id+'.css');
 }
 async function report(page,action){

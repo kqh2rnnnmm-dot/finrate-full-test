@@ -1,0 +1,25 @@
+import {setStatement} from '../src/engine/credit.mjs';
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {newDocument,addAccount,addCategory,totals} from '../src/engine/model.mjs';
+import {saveOperation,cancelOperation} from '../src/engine/operations.mjs';
+import {cardRows,debtView} from '../src/lite/card-plan.mjs';
+test('Покупка в декабре, срок в марте, частичное погашение и отмена',()=>{
+ const d=newDocument();
+ addCategory(d,{id:'food',name:'Еда'});
+ addAccount(d,{id:'cc',name:'Карта',financeType:'credit',credit:{limit:1000000,grace:{mode:'months',months:3}}});
+ saveOperation(d,{id:'buy',kind:'expense',accountId:'cc',date:'2026-12-15',amount:300000,creditFunding:'purchase',allocations:[{categoryId:'food',amount:300000}]});
+ assert.equal(cardRows(d,'2027-03')[0].date,'2027-03-31');
+ assert.equal(debtView(d,'2026-12').due,0);
+ assert.equal(debtView(d,'2026-12').afterAll,-300000);
+ saveOperation(d,{id:'pay',kind:'transfer',date:'2027-03-01',accountId:null,toAccountId:'cc',amount:100000});
+ assert.equal(totals(d).expense,300000);
+ assert.equal(totals(d).income,0);
+ assert.equal(debtView(d,'2027-03').due,200000);
+ assert.equal(debtView(d,'2027-03').afterDue,-300000);
+ cancelOperation(d,'pay');
+ assert.equal(debtView(d,'2027-03').due,300000);
+ setStatement(d,"cc",{dueDate:"2027-02-20",amount:120000});
+ assert.equal(debtView(d,"2027-02").due,120000);
+ assert.equal(cardRows(d,"2027-03")[0].remaining,180000);
+});

@@ -63,3 +63,4 @@ export function populateDemo(document) {
       repeat:'once',amountMode:'fixed',method:'manual',accountId,categoryId:categories[category]||categories['Связь']},today);
   }
 }
+export const reviewMode=false;

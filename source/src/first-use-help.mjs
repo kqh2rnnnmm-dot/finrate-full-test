@@ -191,7 +191,7 @@ export function attachHelp(title,key) {
 
 const keys=Object.keys(topics).filter(key=>key!=='distribution-offer');
 
-function placeHelp(dialog,anchor){
+export function placeHelp(dialog,anchor){
   const target=anchor?.querySelector('svg');
   if(!target||!anchor.isConnected)return;
   const end=target.getBoundingClientRect();
@@ -206,7 +206,7 @@ function placeHelp(dialog,anchor){
   dialog.dataset.helpTip='';
 }
 
-function flyHelp(dialog,anchor,opening) {
+export function flyHelp(dialog,anchor,opening) {
   const icon=anchor?.querySelector('svg');
   if(!icon||matchMedia('(prefers-reduced-motion: reduce)').matches||!dialog.animate)return null;
   cancelPopoverAnimation(dialog);
@@ -342,5 +342,5 @@ export function openHelp(initial='',brief=false, page=null, onExit=null, onLayou
   dialog.showModal();
   place();
   dialog.querySelector('#fu-help-title').focus({preventScroll:true});
-  if(!brief||firstVisit||!flyHelp(dialog,previous?.closest('[data-help-brief]'),true))animatePopover(dialog);
+  if(!brief||!flyHelp(dialog,previous?.closest('[data-help-brief]'),true))animatePopover(dialog);
 }

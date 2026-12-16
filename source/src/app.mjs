@@ -1,7 +1,8 @@
+import {showTip,switchMode} from './mode.mjs';
 import {closeAnimatedDialog,animatePopover,bindSelectPopovers,focusVisibleChoice,markMissingField,openValidationSheet,showCategoryActions} from './popovers.mjs';
 import {spendingRoom, isCredit} from './engine/credit.mjs';
 import {editAmount,normalizedAmount,validAmount,fitEntryMoney,fitFieldPlaceholder} from './amount-pad.mjs';
-import {openHelp,attachHelp} from './first-use-help.mjs';
+import {openHelp,attachHelp,placeHelp,flyHelp} from './first-use-help.mjs';
 import {incomeOccurrences} from './engine/planning.mjs';
 import * as ledger from './ledger.mjs';
 import {createSections} from './section-controller.mjs';
@@ -653,6 +654,13 @@ function action(id,detail){
       }
       return move(target);
     }
+    case 'switch-mode': {
+      if(busy||sections.busy())return;
+      const apply=()=>switchMode(true);
+      if(sections.dirty()||draft&&(isDirty()||menuParent==='amount'&&buffer||menuParent==='note'&&note!==draft.note))
+        return getLeave(apply);
+      return apply();
+    }
     case 'demo-enter': return switchDemo(true);
     case 'plan-distribution': return openSection('distribution',{month:planMonth});
     case 'plan-income': return openSection('income-occurrence',{id:detail});
@@ -706,13 +714,7 @@ function action(id,detail){
     case 'month-result-info': {
       const dialog=host.querySelector('.fr-info-dialog');
       const trigger=host.querySelector('[data-action=month-result-info]');
-      if(!dialog||dialog.open)return;
-      const close=()=>closeAnimatedDialog(dialog)?.then(()=>trigger.focus({preventScroll:true}));
-      dialog.onclick=event=>{if(event.target===dialog)close();};
-      dialog.oncancel=event=>{event.preventDefault();close();};
-      dialog.showModal();
-      animatePopover(dialog);
-      return;
+      return showTip(dialog,trigger,placeHelp,flyHelp);
     }
     case 'operation-account-new': {
       if(!canCreateOperationAccount())return;
@@ -1205,6 +1207,7 @@ document.addEventListener('keydown',event=>{
 });
 ledger.boot().then(()=>{
   render();
+  document.getElementById("startup")?.remove();
   bindUpdate(root,apply=>{
     if(busy||sections.busy()||route==='unsaved')return;
     const activeDraft=draft&&(isDirty()||route==='amount'&&buffer!==draft.amount||
@@ -1213,5 +1216,17 @@ ledger.boot().then(()=>{
     else apply();
   });
 }).catch(()=>{
+  document.getElementById('startup')?.remove();
   host.innerHTML='<p class="fr-body" role="alert">Тестовое хранилище недоступно. Откройте приложение в обычной вкладке Safari и обновите страницу.</p>';
+});
+host.addEventListener('click',event=>{
+ const button=event.target.closest('[data-amount-tip]');
+ if(!button)return;
+ const dialog=document.createElement('dialog');
+ dialog.className='fr-info-dialog';
+ dialog.innerHTML='<div class="fr-info-panel"><strong>О сумме</strong><p></p><button class="fr-primary" data-tip-ok>Понятно</button></div>';
+ dialog.querySelector('p').textContent=button.dataset.amountTip;
+ host.append(dialog);
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ showTip(dialog,button,placeHelp,flyHelp);
 });

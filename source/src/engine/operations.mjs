@@ -22,7 +22,10 @@ export function migrateDocument(input){
   try{return validateDocument(d);}catch(error){if(input.schema<SCHEMA&&String(error.code||'').startsWith('CREDIT_'))fail('B1_MIGRATION');throw error;}
 }
 function apply(d,fn){const next=copy(d),result=fn(next);reconcileIncomeLinks(next,d);reconcileDebts(next);validateDocument(next);Object.assign(d,next);return result;}
-function audit(d,o){d.operationEdits.push({id:uid(),operationId:o.id,at:now(),before:copy(o)});}
+function audit(d,o){
+  const {receipt,...operation}=o;
+  d.operationEdits.push({id:uid(),operationId:o.id,at:now(),before:copy(operation)});
+}
 export function checkSplit(d,input){
   if(d.schema>=3)return;
   if(input.kind!=='expense'||input.allocations?.length<=1)return;
@@ -34,7 +37,7 @@ export function saveOperation(d,input,{editId=null,editBase=null,draftId=null,fe
     checkSplit(n,input);
     if(!editId&&input.id){const prior=n.operations.find(o=>o.id===input.id);if(prior&&input.kind!=='transfer'){
       const keys=['kind','date','accountId','amount','referenceId','refundChoice','refundToAccountId','refundTransferConfirmed','creditFunding','creditRepayMonth'];const parts=copy(input.allocations||[]),allocated=parts.reduce((sum,x)=>addSafe(sum,x.amount),0);if(allocated<input.amount){const rest=parts.find(x=>x.categoryId===null);if(rest)rest.amount+=input.amount-allocated;else parts.push({categoryId:null,amount:input.amount-allocated});}
-      if(keys.every(k=>(prior[k]??null)===(input[k]??null))&&JSON.stringify(prior.allocations)===JSON.stringify(parts)&&(!input.creditDueDate||input.creditDueDate===prior.creditDueDate)&&prior.note===(input.note||''))return false;fail('DUPLICATE');
+      if(keys.every(k=>(prior[k]??null)===(input[k]??null))&&JSON.stringify(prior.allocations)===JSON.stringify(parts)&&(!input.creditDueDate||input.creditDueDate===prior.creditDueDate)&&(prior.receipt||'')===(input.receipt||'')&&prior.note===(input.note||''))return false;fail('DUPLICATE');
     }}
 
     if(editId){

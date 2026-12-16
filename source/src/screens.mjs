@@ -61,6 +61,7 @@ const groups=[
   ['Планы и отчёты',[['Платежи','payments'],['Планы доходов','income-plans'],['Накопления','savings']]],
   ['Настройки и помощь',[['Управление данными','data-management'],['Обновление приложения','app-update'],['Знакомство с FinRate','help'],['Посмотреть на примере','demo-enter']]]
 ];
+import {modeControl} from './mode.mjs';
 export function menu(open,demo,replay=false) {
   const sections=groups.map(([title,items])=>{
     const entries=replay&&title==='Настройки и помощь'?[...items,['Показать подсказки заново','replay-guidance']]:items;
@@ -72,7 +73,7 @@ export function menu(open,demo,replay=false) {
       <div class="fr-menu-children">${links}</div>
     </details>`;
   }).join('');
-  return heading('Меню')+`<nav id="fr-menu-panel" class="fr-menu-list" aria-label="Разделы FinRate">${sections}</nav>`;
+  return heading('Меню')+`<nav id="fr-menu-panel" class="fr-menu-list" aria-label="Разделы FinRate">${modeControl(false)} ${sections}</nav>`;
 }
 
 export function keypad(kind,buffer,valid,title=labels[kind],next='next',footer=primary('Далее',next,valid?'':'disabled')) {
