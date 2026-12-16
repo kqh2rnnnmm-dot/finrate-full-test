@@ -445,6 +445,7 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
       const d=base(doc()), current=v.date||date();
       const {credit,months}=repaymentOptions(d,id,current);
       const sources=accountOptions(a=>!isCredit(a));
+      if(operation?.accountId===null)sources.push(['ordinary','Без счёта']);
       if(credit.own>0||operation?.accountId===id)sources.push([id,'Свои деньги на карте ('+amountText(credit.own)+')','credit']);
       return {credit,months,sources};
     };
@@ -452,17 +453,17 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
     const {months}=options({date:initialDate});
     const month=operation?.creditRepayMonth||(operation?'all':months.has(initialDate.slice(0,7))?initialDate.slice(0,7):[...months.keys()].at(-1)||'all');
     const requestId=operation?.id||uid();
-    form('Погасить долг',[number('amount','Сумма погашения'),choices('accountId','Откуда',[]),{...day('date','Дата'),max:date()}],{amount:numeric(operation?.amount),date:initialDate,accountId:operation?.accountId||budget.primaryAccount(doc(),{allowCredit:false})?.id||''},
+    form('Погасить долг',[number('amount','Сумма погашения'),choices('accountId','Откуда',[]),{...day('date','Дата'),max:date()}],{amount:numeric(operation?.amount),date:initialDate,accountId:operation?.accountId===null?'ordinary':operation?.accountId||budget.primaryAccount(doc(),{allowCredit:false})?.id||''},
       v=>commit(operation?'transfer.edit':'credit.repay',d=>{
         const n=asAmount(v.amount),source=d.accounts.find(a=>a.id===v.accountId&&!a.archived);
         const target=d.accounts.find(a=>a.id===id&&!a.archived);
-        if(!source||!target||isCredit(source)&&source.id!==id||v.date>date())fail('SELECTION');
+        if(!source&&!(operation?.accountId===null&&v.accountId==='ordinary')||!target||isCredit(source)&&source.id!==id||v.date>date())fail('SELECTION');
         const {credit,months}=repaymentOptions(base(d),id,v.date);
         const selected=state().repayMonth;
         if(n>(selected==='all'?credit.debt:months.get(selected)||0))fail('CREDIT_OVERPAY');
-        if(source.id===id&&n>credit.own)fail('INSUFFICIENT_FUNDS');
-        return saveOperation(d,{id:requestId,kind:'transfer',accountId:source.id,toAccountId:id,amount:n,date:v.date,
-          ...(source.id===id?{creditFunding:'own'}:{}),...(selected!=='all'?{creditRepayMonth:selected}:{})},
+        if(source?.id===id&&n>credit.own)fail('INSUFFICIENT_FUNDS');
+        return saveOperation(d,{id:requestId,kind:'transfer',accountId:source?.id??null,toAccountId:id,amount:n,date:v.date,
+          ...(source?.id===id?{creditFunding:'own'}:{}),...(selected!=='all'?{creditRepayMonth:selected}:{})},
           operation?editBase(operation):undefined);
       }),{dynamic:'credit-repay',repayMonth:month,initialRepayMonth:month,repayOptions:options});
   }
@@ -764,7 +765,7 @@ export function createSections(host, {redraw, exit, startOperation, openOperatio
       ui.deleteButton('Удалить счёт','account-delete');
     const info=credit?'Кредитный лимит за вычетом всего долга. Свои деньги в эту сумму не входят.':'Текущий остаток на счёте с учётом записанных операций.';
     const body=ui.body('<div class="fr-account-total'+(credit?' fr-credit-total':'')+'">'+(credit?ui.small('Можно потратить'):'')+ui.moneyLabel(amount)+
-      '<button type="button" class="fr-account-info" data-section-action="account-panel-info" aria-label="О сумме" aria-expanded="'+(s.accountPanel==='info')+'">'+icon('info')+'</button></div>'+
+      '<button type="button" class="fr-account-info" data-amount-tip="'+info+'" aria-label="О сумме" aria-expanded="'+(s.accountPanel==='info')+'">'+icon('info')+'</button></div>'+
       '<div class="fr-account-kind">'+accountMark(a)+(a.archived?ui.small('В архиве'):'')+'</div>'+tabs+
       (credit&&s.tab!=='history'?'<div class="fr-account-periods">'+(creditPeriods(credit)||ui.empty('Долга нет.'))+'</div>'+ui.actionButton('Все сроки','credit-periods'):
         (credit?'':'<h2 class="fr-section-title">Последние операции</h2>')+'<div class="fr-account-recent">'+recentOperationRows(d,recent,a.id)+'</div>'));

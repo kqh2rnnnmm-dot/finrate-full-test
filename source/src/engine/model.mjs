@@ -1,3 +1,4 @@
+import {validReceipt} from './receipt-policy.mjs';
 import {validateMonthBudget} from './month-budget.mjs';
 import {validateLimits,validateLimitDraft} from './limits.mjs';
 import {validateGoals,validateGoalDraft,validateGoalTile} from './goals.mjs';
@@ -68,7 +69,8 @@ export function archive(d,collection,id){if(!['accounts','categories'].includes(
 }
 const kinds=['expense','income','transfer','adjustment','loan-out','loan-in','repayment-out','repayment-in','refund'];
 export function postings(op){
-  if(op.cancelled||op.pending||op.accountId===null)return [];
+  if(op.cancelled||op.pending)return [];
+  if(op.accountId===null)return op.kind==='transfer'&&(!op.stage||op.stage==='received')?[[op.toAccountId,op.amount]]:[];
   const a=op.amount;
   switch(op.kind){
     case 'transfer':return op.stage==='waiting'||op.stage==='returned'?[]:op.transferTarget==='external'||op.stage==='debited'?[[op.accountId,-a]]:[[op.accountId,-a],[op.toAccountId,a]];
@@ -80,6 +82,7 @@ export function postings(op){
   }
 }
 function validateOperation(d,o,historical=false,previous){
+  if(o.receipt!==undefined&&(o.kind!=='expense'||!validReceipt(o.receipt)))fail('RECEIPT');
   if(o.creditDueDate!==undefined)date(o.creditDueDate);
   const creditSource=d.accounts.find(a=>a.id===o.accountId)?.financeType==='credit';
   if(o.creditFunding!==undefined&&(!creditSource||!({purchase:'expense',own:'transfer',refund:'refund'}[o.creditFunding]===o.kind)))fail('CREDIT_SETTINGS');
@@ -92,11 +95,11 @@ function validateOperation(d,o,historical=false,previous){
 
   text(o.id);date(o.date);if(!kinds.includes(o.kind))fail('OPERATION_KIND');integer(o.amount);
   if(o.kind==='adjustment'?o.amount===0:o.amount<=0)fail('AMOUNT');
-  const account=d.accounts.find(a=>a.id===o.accountId);if ((!account && !(o.accountId===null && ['income','expense','refund'].includes(o.kind))) || (!historical && account?.archived)) fail('ACCOUNT');
+  const account=d.accounts.find(a=>a.id===o.accountId);if ((!account && !(o.accountId===null && (['income','expense','refund'].includes(o.kind)||(o.kind==='transfer'&&(!o.stage||o.stage==='received')&&d.accounts.some(a=>a.id===o.toAccountId&&a.financeType==='credit'))))) || (!historical && account?.archived)) fail('ACCOUNT');
   const external=o.kind==='transfer'&&o.transferTarget==='external';
   if(o.transferTarget!==undefined&&(!['own','external'].includes(o.transferTarget)||o.kind!=='transfer'))fail('TRANSFER');
   if(external){if(d.schema<4||o.toAccountId!==null)fail('TRANSFER');text(o.recipient);if(o.stage&&o.stage!=='received')fail('TRANSFER');}
-  else if(o.kind==='transfer'){const target=d.accounts.find(a=>a.id===o.toAccountId);if(!target||(target.id===account.id&&(o.creditFunding!=='own'||(o.stage&&o.stage!=='received')))||(!historical&&target.archived))fail('TRANSFER');}
+  else if(o.kind==='transfer'){const target=d.accounts.find(a=>a.id===o.toAccountId);if(!target||(target.id===account?.id&&(o.creditFunding!=='own'||(o.stage&&o.stage!=='received')))||(!historical&&target.archived))fail('TRANSFER');}
   if(o.balanceSnapshot){const s=o.balanceSnapshot;for(const key of ['fromBefore','fromAfter'])integer(s[key]);for(const key of ['toBefore','toAfter'])if(s[key]!==null)integer(s[key]);}
   if(!Array.isArray(o.allocations)||o.allocations.length>100)fail('ALLOCATIONS');
   if(['expense','income','refund'].includes(o.kind)||external){
@@ -116,6 +119,8 @@ function validateOperation(d,o,historical=false,previous){
 }
 export function post(d,input,{previous}={}){
   const op={id:input.id||uid(),kind:input.kind,date:input.date,accountId:input.accountId,amount:input.amount,toAccountId:input.toAccountId||null,allocations:copy(input.allocations||[]),referenceId:input.referenceId||null,note:input.note||'',...(input.creditDueDate?{creditDueDate:input.creditDueDate}:{})};
+  const receipt=input.receipt===undefined?previous?.receipt:input.receipt;
+  if(receipt)op.receipt=receipt;
   if(input.splitExplicit===true)op.splitExplicit=true;
   if(input.transferTarget!==undefined)op.transferTarget=input.transferTarget;
   if(input.transferTarget==='external')op.recipient=input.recipient;

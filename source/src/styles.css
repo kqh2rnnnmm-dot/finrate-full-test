@@ -2469,3 +2469,10 @@ html {background:var(--fr-mobile-theme)}
 #finrate .fr-app .fr-selection-choice[aria-pressed=true] {
   background:var(--palette-11);color:var(--palette-12);
 }
+
+.fr-mode{display:flex;padding:4px;background:var(--panel);border-radius:26px;margin:6px 0 16px}
+#finrate .fr-mode button{flex:1;min-height:44px;border:0;background:transparent;color:var(--ink);font:inherit;font-size:clamp(14px,4vw,17px);font-weight:600;border-radius:24px}
+#finrate .fr-mode button:disabled{opacity:1;background:var(--palette-1);color:var(--ink);box-shadow:0 2px 8px #0002}
+#finrate dialog.fr-tip[data-help-tip]{inset:auto;margin:0;overflow:visible}
+#finrate dialog.fr-tip .fr-info-panel{max-height:inherit;overflow:auto}
+#finrate dialog.fr-tip button[data-tip-ok]{margin-top:16px}
