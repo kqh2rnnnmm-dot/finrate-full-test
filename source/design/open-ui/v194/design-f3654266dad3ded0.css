@@ -1,0 +1,35 @@
+#finrate .ou-home{width:min(100%,400px);height:min(100%,476px);display:grid;grid-template-rows:minmax(0,1fr) auto;gap:8px;align-items:center;justify-items:center;container-type:size}
+#finrate .ou-home button{border:0;margin:0;padding:0;min-height:0;box-shadow:none;background:transparent;font-family:inherit;color:var(--ink);touch-action:manipulation}
+#finrate .ou-home button:focus-visible{outline:2px solid var(--palette-12);outline-offset:1px}
+#finrate .ou-pair{display:grid;grid-template-columns:1fr 1fr;gap:4cqw;width:100%;align-items:center}
+#finrate .ou-pair button{display:grid;justify-items:center;gap:clamp(8px,4cqh,18px);font-size:clamp(17px,5.4cqw,22px);font-weight:600;letter-spacing:-.035em}
+#finrate .ou-pair span{display:grid;place-items:center;width:min(41cqw,54cqh);aspect-ratio:1;border-radius:50%;font:300 min(20cqw,27cqh)/1 system-ui;box-shadow:inset 0 1px 1px #ffffff55,0 12px 22px -12px #25355544}
+#finrate .ou-spend span{background:var(--palette-18);color:var(--palette-7)}
+#finrate .ou-earn span{background:color-mix(in srgb,var(--palette-8) 14%,var(--panel));color:var(--palette-8)}
+#finrate .ou-digits{width:100%;height:100%;display:grid;grid-template-rows:auto minmax(0,1fr);gap:6px}
+#finrate .ou-title{text-align:center;font-size:clamp(19px,6cqh,29px);color:var(--palette-7);font-weight:600;letter-spacing:-.04em}
+#finrate .ou-grid{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(4,1fr);gap:4px}
+#finrate .ou-grid button{font-size:clamp(21px,7cqh,34px);font-weight:500;border-radius:24px}
+#finrate .ou-grid .ou-income{font-size:clamp(14px,4.6cqw,18px);color:var(--palette-8);font-weight:600}
+#finrate .ou-grid button:active{background:var(--panel)}
+#finrate .ou-modes{display:flex;gap:20px}
+#finrate .ou-modes button{height:44px;position:relative;font-size:15px;font-weight:500;color:var(--dim)}
+#finrate .ou-modes [aria-pressed=true]{color:var(--palette-12)}
+#finrate .ou-modes [aria-pressed=true]:after{content:'';position:absolute;inset:auto 15% 3px;height:3px;border-radius:3px;background:currentColor}
+#finrate [data-layout=pair] .ou-digits,#finrate [data-layout=digits] .ou-pair{display:none}
+@container (height < 268px){#finrate .ou-title{display:none}#finrate .ou-digits{grid-template-rows:1fr}}
+@container (height < 221px){#finrate .ou-grid{grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,1fr)}}
+#finrate#finrate :is(.fr-category-tile,.fr-menu-children,.fr-category-children,.fr-menu-accordion,.fr-category-tile-children,.fr-share-breakdown){background:transparent;box-shadow:none;border:0}
+#finrate#finrate :is(.fr-menu-children,.fr-category-children,.fr-category-tile-children,.fr-share-breakdown,.fr-subcategory-panel,[role=listbox]) :is(button,.fr-list-row,.np-link,.fr-section-panel,.fr-menu-item,.fr-tile-choice,.fr-category-tile-head,[role=option]),
+#finrate#finrate details[open]>:not(summary):is(button,section,div,ul,li,details),
+#finrate#finrate details[open] :is(.fr-drawer-row,.fr-section-panel,.fr-menu-item,.fr-operation-row,.fr-list-row,.fr-ledger-row,details>summary){
+ background:transparent!important;box-shadow:none!important;border:0!important;border-radius:0!important
+}
+#finrate#finrate :is(.fr-menu-children,.fr-category-children,.fr-category-tile-children){margin:4px 0 8px 24px;padding:0 0 0 14px;border-inline-start:1px solid var(--palette-13)}
+#finrate#finrate :is(.fr-menu-children,.fr-category-children,.fr-category-tile-children,[role=listbox]) :is(button,[role=option]):is(:active,[aria-pressed=true],[aria-selected=true]){color:var(--palette-12)!important;font-weight:600}
+@media(prefers-reduced-motion:no-preference){
+#finrate :is(.ou-pair,.ou-digits,.fr-quick-category-row){animation:ouIn .2s ease-out}
+#finrate :is(.ou-pair span,.ou-grid button,.fr-key,.fr-quick-category-row button,.fr-primary){transition:scale .22s cubic-bezier(.24,1.5,.42,1)}
+#finrate .ou-pair button:active span,#finrate :is(.ou-grid button,.fr-key,.fr-quick-category-row button,.fr-primary):enabled:active{scale:.94}
+@keyframes ouIn{from{opacity:.45;translate:0 6px}to{opacity:1;translate:0 0}}
+}

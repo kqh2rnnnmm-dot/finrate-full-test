@@ -1,0 +1,36 @@
+#finrate#finrate .fr-home-experience{background:radial-gradient(ellipse closest-side at 50% 49%,var(--palette-15),transparent 99%)}
+#finrate#finrate .fr-home-entry{
+ --tint:var(--palette-10);--strength:0;
+ border-color:transparent;border-radius:50% / 20%;
+ background:linear-gradient(145deg,var(--palette-2),var(--palette-1));
+ box-shadow:inset 0 1px 1px #ffffff60,0 22px 50px -16px #16386747,0 4px 10px #14284413;
+}
+#finrate#finrate .fr-home-entry[data-direction=expense]{--tint:var(--entry-expense)}
+#finrate#finrate .fr-home-entry[data-direction=income]{--tint:var(--entry-income)}
+#finrate#finrate .fr-entry-tick{display:none}
+#finrate#finrate .fr-entry-slot{width:6%;background:var(--palette-4);box-shadow:inset 0 2px 5px #14233f44}
+#finrate#finrate .fr-entry-grip{filter:none}
+#finrate#finrate .fr-entry-grip-face{
+ inset:50% 0 auto;aspect-ratio:1;transform:translateY(-50%);border-radius:50%;
+ background:linear-gradient(155deg,#499cff,#065dd2 78%);box-shadow:inset 0 2px 2px #ffffff70,0 7px 16px #0053b953,0 1px 3px #09234033;
+}
+#finrate .fr-entry-grip-face:before{content:'';position:absolute;inset:-45%;border-radius:50%;background:radial-gradient(closest-side,var(--tint),transparent);opacity:var(--strength);z-index:-1}
+#finrate .fr-entry-grip-face:after{content:'';position:absolute;inset:48% 31% auto;height:2px;border-radius:4px;background:white;box-shadow:0 -5px #ffffffc0,0 5px #ffffffc0}
+.ou-mark{position:absolute;inset-inline:0;height:2px;pointer-events:none}
+.ou-mark:before,.ou-mark:after{content:'';position:absolute;width:var(--length);height:100%;background:var(--tint);border-radius:4px}
+.ou-mark:before{right:74%}.ou-mark:after{left:74%}
+#finrate#finrate :is(.fr-bottom-nav,.fr-payment-tab-island,.fr-account-tabs,.fr-section-tabs,.fr-income-plans-tabs){box-shadow:0 9px 25px -7px #132c5540,inset 0 1px 1px #ffffff42}
+#finrate#finrate .fr-tab-highlight{box-shadow:0 3px 8px #17253922,inset 0 1px 1px #ffffff55}
+#finrate#finrate :is(.fr-key,.fr-quick-category-row button,.fr-menu-item,.fr-review-card,.fr-summary-card,.plan-pair>button,.fr-category-tile,.fr-dated-card,.fr-trend-card,.fr-account-choice,.fr-ledger-row){
+ box-shadow:0 5px 15px -5px #213b6426,0 1px 3px #1529490c,inset 0 1px 0 #ffffff1a}
+#finrate#finrate .fr-menu-item:not(:disabled):not([aria-expanded=true]):not([aria-pressed=true]){background-color:var(--palette-2)}
+#finrate#finrate .fr-key{border-radius:22px}
+#finrate#finrate .fr-primary:enabled{box-shadow:0 7px 16px -5px #0669d65e,inset 0 1px 1px #ffffff45}
+#finrate#finrate :is(.fr-home-number,.fr-amount-display output,.fr-section-amount,.fr-operation-amount){font-variant-numeric:tabular-nums;letter-spacing:-.025em}
+#finrate#finrate .fr-drawer-grip{background:var(--palette-6);border-radius:999px}
+#finrate#finrate .fr-goal-meter::-webkit-progress-value{background:linear-gradient(90deg,#1168cd,#55a5ff);border-radius:999px}
+@media(prefers-reduced-motion:no-preference){
+#finrate#finrate :is(.fr-key,.fr-menu-item,.fr-primary,.fr-quick-category-row button,.fr-category-tile,.plan-pair>button,.fr-list-row,.fr-account-choice,.fr-operation-row,.fr-review-row,.fr-dated-card,.fr-filter-button,.fr-section-secondary){transition:scale .23s cubic-bezier(.22,1.5,.4,1),box-shadow .18s,background-color .16s}
+#finrate#finrate :is(.fr-key,.fr-menu-item,.fr-primary,.fr-quick-category-row button,.fr-category-tile,.plan-pair>button,.fr-list-row,.fr-account-choice,.fr-operation-row,.fr-review-row,.fr-dated-card,.fr-filter-button,.fr-section-secondary):enabled:active{scale:.965;transition-duration:65ms;box-shadow:inset 0 2px 6px #16243a1c}
+#finrate .fr-goal-meter::-webkit-progress-value{transition:width .35s ease-out}
+}

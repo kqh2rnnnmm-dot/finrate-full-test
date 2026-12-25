@@ -1,0 +1,1 @@
+// Both editions use the shared app bundle.

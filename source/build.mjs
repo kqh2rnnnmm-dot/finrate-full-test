@@ -67,3 +67,9 @@ await writeFile(join(outdir,'sw.js'),worker
   .replace('__ASSET_DIGESTS__',JSON.stringify(assets)));
 await writeFile(join(outdir,'.nojekyll'),'');
 console.log('FinRate Full',release,id);
+
+// Experiment-only full Open UI Lab (the production and review build paths do not use this).
+if(env==='experiment'){
+ const {buildOpenUi194}=await import('./design/open-ui/build-v194.mjs');
+ await buildOpenUi194(join(outdir,'design/open-ui'));
+}

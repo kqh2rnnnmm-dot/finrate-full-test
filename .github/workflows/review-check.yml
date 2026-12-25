@@ -70,6 +70,11 @@ jobs:
           done
           cd review/source
           PAGES_CANDIDATE=../../pages-candidate node tests/environments-browser.mjs
+      - name: Verify the isolated full Open UI Lab
+        working-directory: experiment/source
+        env:
+          PAGES_CANDIDATE: ../../pages-candidate
+        run: node design/open-ui/test-v194.mjs
       - name: Record exact source revisions
         run: |
           for env in production review experiment; do

@@ -1,0 +1,55 @@
+<!doctype html>
+<html data-previous="70e4222abf589239" class="launching" lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#e9ecf2">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<link rel="icon" href="./icon-192.png">
+<title>FinRate Full</title>
+<style>
+html.launching{background:#e9ecf2}
+@media(prefers-color-scheme:dark){html.launching{background:#17191f}}
+.launching #finrate{visibility:hidden}
+#refresh-cover{display:none;position:fixed;inset:0;z-index:2147483646;background:#e9ecf2;color:#dfe2e9;pointer-events:auto}
+html.refreshing #refresh-cover{display:block}
+html.refresh-dark #refresh-cover{background:#17191f;color:#32353e}
+#refresh-cover div{position:relative;margin:auto;height:100%;max-width:520px}
+#refresh-cover i{position:absolute;border-radius:22px;background:currentColor;overflow:hidden}
+#refresh-cover i::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 25%,#ffffff35,transparent 75%);animation:sweep 1.65s infinite linear}
+#refresh-cover i:nth-child(1){top:calc(env(safe-area-inset-top) + 28px);left:7%;width:31%;height:26px}
+#refresh-cover i:nth-child(2){top:calc(env(safe-area-inset-top) + 17px);right:7%;width:48px;height:48px}
+#refresh-cover i:nth-child(3){top:22%;left:33%;width:34%;height:54%;border-radius:38px}
+#refresh-cover i:nth-child(4){top:39%;left:39%;width:22%;height:20%;background:color-mix(in srgb,currentColor 80%,#999)}
+#refresh-cover i:last-child{bottom:calc(env(safe-area-inset-bottom) + 16px);left:7%;width:86%;height:70px;border-radius:35px}
+@keyframes sweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+@media(prefers-reduced-motion:reduce){#refresh-cover i::after{display:none}}
+</style>
+<script defer src="./boot-70f10d57432fbb3a.js"></script>
+<script defer src="./compat.js"></script></head>
+<body>
+<div id="refresh-cover" role="status" aria-label="Обновляем FinRate"><div aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></div>
+<aside id="startup" role="status" style="position:fixed;inset:0;background:Canvas;color:CanvasText;padding:25vh 8vw;text-align:center;z-index:2147483647;font:18px system-ui;animation:appear 0s 5s backwards">FinRate загружается. Если запуск затянулся, проверьте интернет.<p><a href="./">Повторить загрузку</a></p>Записи не удаляются.</aside><style>@keyframes appear{from{visibility:hidden}to{visibility:visible}}</style>
+<div id="finrate" data-build="70f10d57432fbb3a" data-release="0.2.0-review.194"><div class="fr-app">
+<section class="fr-update-banner" aria-labelledby="fr-update-title" hidden>
+  <h2 id="fr-update-title">Обновление FinRate</h2>
+  <p role="status"></p>
+  <ul hidden></ul>
+  <div class="fr-update-actions"><button type="button" data-update-later hidden>Позже</button><button type="button" data-update-apply hidden>Обновить</button></div>
+</section>
+<div class="fr-update-toast" role="status" hidden></div>
+<div class="fr-stage"><div class="fr-route-host" aria-live="off"></div>
+<button type="button" class="fr-menu fr-persistent-menu" aria-label="Открыть меню" aria-expanded="false" aria-controls="fr-menu-panel" hidden><span class="fr-menu-bars" aria-hidden="true"><span></span><span></span></span></button>
+
+</div></div></div>
+<section id="fr-orientation-notice" role="status" hidden>
+  <h1>Поверните телефон вертикально</h1>
+  <p>FinRate продолжит работу с того же места.</p>
+</section>
+</body>
+</html>
