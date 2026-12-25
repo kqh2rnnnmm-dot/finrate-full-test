@@ -1,0 +1,84 @@
+name: FinRate review check
+on:
+  push:
+    branches: [review, experiment]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: finrate-preview-check
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: production
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: review
+          path: review
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment
+          path: experiment
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Assemble unchanged production tree
+        run: |
+          mkdir pages-candidate
+          git -C production archive HEAD | tar -x -C pages-candidate
+          test ! -e pages-candidate/review
+          test ! -e pages-candidate/experiment
+      - name: Install and run baseline review tests
+        working-directory: review/source
+        run: |
+          npm install --no-audit --no-fund
+          node tests/environment.mjs
+          npm run build
+          npm run test:financial
+          npm test
+      - name: Build isolated review
+        working-directory: review/source
+        env:
+          FINRATE_ENV: review
+          FINRATE_BUILD_DIR: ../../pages-candidate/review
+        run: npm run build
+      - name: Build isolated experiment and Open UI lab
+        working-directory: experiment/source
+        env:
+          FINRATE_ENV: experiment
+          FINRATE_BUILD_DIR: ../../pages-candidate/experiment
+        run: |
+          npm install --no-audit --no-fund
+          node tests/environment.mjs
+          npm run build
+          mkdir -p "$FINRATE_BUILD_DIR/design/open-ui" "$FINRATE_BUILD_DIR/src"
+          cp design/open-ui/index.html "$FINRATE_BUILD_DIR/design/open-ui/"
+          cp src/amount-pad.mjs "$FINRATE_BUILD_DIR/src/"
+      - name: Verify unchanged main and test all three environments
+        run: |
+          git -C production ls-files -z | while IFS= read -r -d '' file; do
+            cmp "production/$file" "pages-candidate/$file" || exit 1
+          done
+          cd review/source
+          PAGES_CANDIDATE=../../pages-candidate node tests/environments-browser.mjs
+      - name: Record exact source revisions
+        run: |
+          for env in production review experiment; do
+            echo "$env $(git -C "$env" rev-parse HEAD)"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: finrate-pages-unpublished
+          path: pages-candidate/
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: error
