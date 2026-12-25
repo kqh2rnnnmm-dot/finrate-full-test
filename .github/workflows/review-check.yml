@@ -1,0 +1,35 @@
+name: FinRate review check
+on:
+  push:
+    branches: [review]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: finrate-review-check
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: source
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npm run build
+      - run: npm run test:financial
+      - run: npm test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: finrate-review-unpublished
+          path: source/site/
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: error
