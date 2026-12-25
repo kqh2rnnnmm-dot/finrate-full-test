@@ -23,7 +23,7 @@ function isolateScript(name,original){
  return scoped===text?text:namespacePrelude+scoped+'\n})();\n';
 }
 
-export async function buildOpenUi194(outdir,{writeIndex=false}={}){
+export async function buildOpenUi194(outdir,{writeIndex=false,verifyIndex=true}={}){
  const files=new Map();
  for(const entry of await readdir(raw,{withFileTypes:true})){
   assert.ok(entry.isFile(),'Unexpected directory in published source');
@@ -44,7 +44,7 @@ export async function buildOpenUi194(outdir,{writeIndex=false}={}){
  // Existing Pages workflows copy this checked-in index after running the build.
  const indexPath=join(dir,'index.html');
  if(writeIndex)await writeFile(indexPath,html);
- else assert.equal(await readFile(indexPath,'utf8'),html,'The checked-in Pages index must match generated v194');
+ else if(verifyIndex)assert.equal(await readFile(indexPath,'utf8'),html,'The checked-in Pages index must match generated v194');
  let worker=files.get('sw.js').toString();
  // The legacy boot-170 bridge is JS source embedded in the worker; it also uses the scoped key.
  worker=worker.replace("sessionStorage.getItem('finrate-confirmed-update')",`sessionStorage.getItem('${prefix}finrate-confirmed-update')`);

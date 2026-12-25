@@ -74,7 +74,11 @@ jobs:
         working-directory: experiment/source
         env:
           PAGES_CANDIDATE: ../../pages-candidate
-        run: node design/open-ui/test-v194.mjs
+        run: |
+          node design/open-ui/test-v195.mjs
+          node design/open-ui/test-v195-layout.mjs
+          node design/open-ui/test-savings-v195.mjs
+          node design/open-ui/test-upgrade-v195.mjs
       - name: Record exact source revisions
         run: |
           for env in production review experiment; do

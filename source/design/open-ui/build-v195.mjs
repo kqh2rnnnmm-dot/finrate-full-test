@@ -1,0 +1,74 @@
+import { readFile, readdir, mkdir, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
+import assert from 'node:assert/strict';
+import {patchEntry} from './patch-entry-v195.mjs';
+
+const dir=dirname(fileURLToPath(import.meta.url));
+const raw=join(dir,'v194');
+const prefix='finrate-env:experiment-open-ui:';
+const activeId='70f10d57432fbb3a';
+const scopePath='/finrate-full-test/experiment/design/open-ui/';
+const namespacePrelude=`(()=>{\nconst __frLabKey=(key)=>${JSON.stringify(prefix)}+String(key);\nconst __frLabStorage=(get)=>Object.freeze({getItem:(key)=>get().getItem(__frLabKey(key)),setItem:(key,value)=>get().setItem(__frLabKey(key),value),removeItem:(key)=>get().removeItem(__frLabKey(key))});\nconst __frLabLocal=__frLabStorage(()=>globalThis.localStorage);\nconst __frLabSession=__frLabStorage(()=>globalThis.sessionStorage);\n`;
+const stateNames=['finrate-motion-demo-v1','finrate-motion-review-v1','finrate-local-v1','__dbnames','x-storagemutated-1'];
+const sha256=bytes=>createHash('sha256').update(bytes).digest('hex');
+function isolateScript(name,original){
+ // Keep the archived Site bytes unchanged; adapt only deployed copies.
+ let text=original;
+ for(const key of stateNames)text=text.replaceAll('"'+key+'"','"'+prefix+key+'"').replaceAll("'"+key+"'","'"+prefix+key+"'");
+ const pattern=/\b(localStorage|sessionStorage)\.(getItem|setItem|removeItem)\b/g;
+ const remaining=text.replace(pattern,'');
+ assert.ok(!/\b(?:localStorage|sessionStorage)\b/.test(remaining),'Unreviewed storage access: '+name);
+ const scoped=text.replace(pattern,(_,storage,method)=>(storage==='localStorage'?'__frLabLocal':'__frLabSession')+'.'+method);
+ return scoped===text?text:namespacePrelude+scoped+'\n})();\n';
+}
+
+export async function buildOpenUi195(outdir,{writeIndex=false,verifyIndex=true}={}){
+ const files=new Map();
+ for(const entry of await readdir(raw,{withFileTypes:true})){
+  assert.ok(entry.isFile(),'Unexpected directory in published source');
+  files.set(entry.name,await readFile(join(raw,entry.name)));
+ }
+ const originalRelease=JSON.parse(files.get('version.json'));
+ assert.equal(originalRelease.release,'0.2.0-review.194');assert.equal(originalRelease.id,activeId);
+ assert.equal(files.size,48,'Expected the complete 48-file static source');
+ let patch=patchEntry(files.get('app-'+activeId+'.js').toString(),files.get('styles-'+activeId+'.css').toString());
+ const {patchSavings}=await import('./patch-savings-v195.mjs');patch=patchSavings(patch.js,patch.css);
+ const release={release:'0.2.0-review.195',id:sha256(Buffer.from(patch.js+'\n'+patch.css)).slice(0,16),changes:['Конечная карусель, меню/отмена и единое подтверждение','Ручные накопления, включая «Только в копилку»']};
+ const rename=key=>key.replace(activeId,release.id);
+ for(const [name,bytes] of [...files])if(name.includes(activeId))files.set(rename(name),name.startsWith('app-')?Buffer.from(patch.js):name.startsWith('styles-')?Buffer.from(patch.css):bytes);
+ files.set('version.json',Buffer.from(JSON.stringify(release)+'\n'));
+
+ for(const [name,bytes] of files){
+  if(name.endsWith('.js')&&name!=='sw.js')files.set(name,Buffer.from(isolateScript(name,bytes.toString('utf8'))));
+ }
+ const manifest=JSON.parse(files.get('manifest.webmanifest'));
+ manifest.id=scopePath;manifest.name='FinRate · Open UI Experiment';manifest.short_name='FinRate Open UI';
+ files.set('manifest.webmanifest',Buffer.from(JSON.stringify(manifest,null,2)+'\n'));
+ const html=files.get('index.html').toString().replaceAll(activeId,release.id).replace('data-previous="70e4222abf589239"','data-previous="'+activeId+'"').replace('0.2.0-review.194','0.2.0-review.195').replace('<html ','<html data-finrate-environment="experiment-open-ui" ').replace('<head>','<head>\n<meta name="robots" content="noindex,nofollow">').replace('<title>FinRate Full</title>','<title>FinRate · Open UI Experiment</title>');
+ assert.ok(html.includes('data-build="'+release.id+'"'));
+ files.set('index.html',Buffer.from(html));
+ // Existing Pages workflows copy this checked-in index after running the build.
+ const indexPath=join(dir,'index.html');
+ if(writeIndex)await writeFile(indexPath,html);
+ else if(verifyIndex)assert.equal(await readFile(indexPath,'utf8'),html,'The checked-in Pages index must match generated v195');
+ let worker=files.get('sw.js').toString().replace(/const build = \{[^\n]+\};/,'const build = '+JSON.stringify(release)+';');
+ // The legacy boot-170 bridge is JS source embedded in the worker; it also uses the scoped key.
+ worker=worker.replace("sessionStorage.getItem('finrate-confirmed-update')",`sessionStorage.getItem('${prefix}finrate-confirmed-update')`);
+ assert.ok(worker.includes("const prefix = 'finrate-full-restart:'+scope+':'"),'Worker must retain scoped cache prefix');
+ worker=worker.replace(/const assets = new Map\(Object\.entries\((\{[^\n]+\})\)\.map/,(_,rawDigest)=>{
+  const digests={};
+  for(const old of Object.keys(JSON.parse(rawDigest))){const name=rename(old);assert.ok(files.has(name),'Missing cached asset '+name);digests[name]=sha256(files.get(name));}
+  return 'const assets = new Map(Object.entries('+JSON.stringify(digests)+').map';
+ });
+ assert.ok(worker.includes(sha256(files.get('index.html'))),'Recomputed worker digests');
+ files.set('sw.js',Buffer.from(worker));
+ await mkdir(outdir,{recursive:true});
+ for(const [name,bytes] of files)await writeFile(join(outdir,name),bytes);
+ console.log('FinRate Open UI',release.release,release.id,'isolated source files:',files.size);
+}
+if(process.argv[1]===fileURLToPath(import.meta.url)){
+ const out=process.argv[2];if(!out)throw Error('Output directory required');
+ await buildOpenUi195(out,{writeIndex:process.argv.includes('--write-index')});
+}

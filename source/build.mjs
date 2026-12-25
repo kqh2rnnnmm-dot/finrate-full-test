@@ -70,6 +70,6 @@ console.log('FinRate Full',release,id);
 
 // Experiment-only full Open UI Lab (the production and review build paths do not use this).
 if(env==='experiment'){
- const {buildOpenUi194}=await import('./design/open-ui/build-v194.mjs');
- await buildOpenUi194(join(outdir,'design/open-ui'));
+ const {buildOpenUi195}=await import('./design/open-ui/build-v195.mjs');
+ await buildOpenUi195(join(outdir,'design/open-ui'));
 }
