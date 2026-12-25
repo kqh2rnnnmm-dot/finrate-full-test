@@ -64,7 +64,8 @@ export function bindUpdate(root, requestExit) {
   try{dismissed=localStorage.getItem('finrate-postponed-build');}catch{}
   const details=root.querySelector('.fr-version');
   const stage=root.querySelector('.fr-stage');
-  details.textContent='Версия '+title(running);
+  const label=document.documentElement.dataset.finrateEnvironment;
+  details.textContent=(label==='review'?'Тест · ':label==='experiment'?'Эксперимент · ':'')+'Версия '+title(running);
   let request=null;
   try{
     request=sessionStorage.getItem(pendingKey);
@@ -87,7 +88,8 @@ export function bindUpdate(root, requestExit) {
     if(!registration)return;
     observe();
     const attempt=++sequence;
-    const active=service.controller;
+    const controller=service.controller;
+    const active=controller?.scriptURL===new URL('./sw.js',location.href).href?controller:null;
     const waiting=registration.waiting;
     const [activeBuild,waitingBuild]=await Promise.all([buildInfo(active),buildInfo(waiting)]);
     if(attempt!==sequence)return;
