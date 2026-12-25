@@ -2,6 +2,7 @@ import {receiptTotalLimit} from './engine/receipt-policy.mjs';
 import {clearedFirstUse} from './engine/reset-policy.mjs';
 import {FinRate} from './engine/service.mjs';
 import {createStore} from './engine/store.mjs';
+import {environmentKey} from './environment.mjs';
 import {authorizeVault, createVault, seal} from './engine/crypto.mjs';
 import {createAccess} from './engine/device-access.mjs';
 import {addCategory, fail, money, newDocument, totals, uid} from './engine/model.mjs';
@@ -12,7 +13,7 @@ import {demoMode,populateDemo} from './demo.mjs';
 export const dataUsedKey = 'finrate-fu-data-used'+(demoMode?'-demo':'');
 export const reviewHelpKey = 'finrate-operation-review-help-v1'+(demoMode?'-demo':'');
 const database = demoMode?'finrate-full-demo-v1':'finrate-full-test-restart-v1';
-const store = createStore(database);
+const store = createStore(environmentKey(database));
 const engine = new FinRate(store);
 
 function emptyDocument(currency) {
