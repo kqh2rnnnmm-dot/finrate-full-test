@@ -17,13 +17,13 @@ function setup197(){
  document.addEventListener('toggle',e=>{if(e.target.matches?.('.gear197'))sync(e.target)},true);
  function change(d,close){
   const gear=d.querySelector('summary'),panel=d.querySelector('.prefs197');
-  if(d.busy)return;
-  const finish=()=>{d.busy=false;if(close&&d.isConnected){
+  if(d.busy){if(close)d.pending=true;return}
+  const finish=()=>{d.busy=false;if(d.pending&&!close){d.pending=false;change(d,true);return}if(close&&d.isConnected){
     d.skip=true;gear.click();d.skip=false;gear.focus({preventScroll:true});
   }};
-  const start=gear.getBoundingClientRect();
+  if(close)d.pending=false;const start=gear.getBoundingClientRect();
   d.busy=true;
-  queueMicrotask(()=>{
+  requestAnimationFrame(()=>{
    if(!d.open||reduced.matches){finish();return}
    const box=panel.getBoundingClientRect(),x=start.left+start.width/2-box.left,y=start.top+start.height/2-box.top;
    const at='px at '+x+'px '+y+'px)';
@@ -67,6 +67,9 @@ function slide197(title,old,dir){
 }
 export function refine197({js,css}){
  function sub(a,b,n=1){assert.equal(js.split(a).length,n+1,a);js=js.replaceAll(a,()=>b)}
+ sub(".fr-menu-list,.fr-persistent-menu,.fr-back,.fr-update-banner",".fr-menu-list,.gear197,.fr-persistent-menu,.fr-back,.fr-update-banner",2);
+ sub('==="menu"&&!h.target.closest(".fr-mode")','==="menu"&&!h.target.closest(".fr-mode,.gear197")');
+ sub('==="menu"&&!g.target.closest(".fr-mode")','==="menu"&&!g.target.closest(".fr-mode,.gear197")');
  sub('</div>${i}</nav>','</div></nav>${settings197(i)}',2);
  sub('for(let St of xe.children)me(St,te,230)','if(!xe.matches(".fr-persistent-menu"))for(let St of xe.children)me(St,te,230)');
  sub('z=P?-1:1,F=c.fromIsland','z=m==="category"&&["home","amount"].includes(t?.route)?1:t?.route==="category"&&["home","amount"].includes(m)?-1:P?-1:1,F=c.fromIsland');
