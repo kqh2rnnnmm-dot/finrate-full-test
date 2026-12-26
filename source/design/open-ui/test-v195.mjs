@@ -41,10 +41,11 @@ try{
  const originalStorage=await pages[0].evaluate(()=>Object.fromEntries(Object.entries(localStorage)));
  const p=await ctx.newPage();p.on('pageerror',e=>errors.push('lab '+e.message));
  await p.goto(origin+lab+'?demo=1');await visible(p,'.frx-pad');await controller(p,lab);
- assert.equal(await p.locator('#finrate').getAttribute('data-release'),'0.2.0-review.195');
+ assert.equal(await p.locator('#finrate').getAttribute('data-release'),'0.2.0-review.196');
  const demoBefore=(await records(p,[labDemo]))[labDemo];
  const menu=p.locator('.fr-persistent-menu');assert.equal(await menu.getAttribute('aria-label'),'Открыть меню');assert.equal(await p.locator('.frx-picks button:enabled').count(),0);
- await digits(p,['4','5','0']);assert.equal(await menu.getAttribute('aria-label'),'Отмена');assert.equal(await p.locator('.frx-picks button[data-step="-1"]').count(),0,'First category has no left neighbor');
+ assert.ok(await p.locator('.frx-picks').isHidden());assert.ok(await p.locator('.frx-next').isHidden());
+ await digits(p,['4','5','0']);assert.equal(await menu.getAttribute('aria-label'),'Отменить');assert.equal(await p.locator('.frx-picks button[data-step="-1"]').count(),0,'First category has no left neighbor');
  const centers=[];for(let i=0;i<4;i++){centers.push(await p.locator('.frx-picks [data-step="0"]').innerText());const next=p.locator('.frx-picks [data-step="1"]');if(await next.count())await next.click();}
  assert.equal(new Set(centers).size,4);assert.equal(await p.locator('.frx-picks [data-step="1"]').count(),0,'Last category has no right neighbor');
  for(let i=0;i<3;i++)await p.locator('.frx-picks [data-step="-1"]').click();
@@ -52,7 +53,7 @@ try{
  await p.getByRole('button',{name:'Продукты',exact:true}).click();await visible(p,'[data-action=save]');await dismissTip(p);
  assert.match(await p.getByRole('button',{name:'Изменить сумму'}).innerText(),/450/);
  assert.equal(await p.getByRole('button',{name:'Выбрать категорию'}).innerText(),'Продукты');
- assert.equal(await menu.getAttribute('aria-label'),'Отмена');await menu.click();await visible(p,'dialog.frx-confirm');assert.ok(await p.getByRole('button',{name:'Сохранить',exact:true}).isVisible());await p.getByRole('button',{name:'Продолжить ввод',exact:true}).click();
+ assert.equal(await menu.getAttribute('data-frx-cancel'),null);
  await p.getByRole('button',{name:'Изменить сумму'}).click();await p.getByRole('button',{name:'Удалить цифру'}).click();await p.getByRole('button',{name:'1',exact:true}).click();await p.getByRole('button',{name:'Не менять',exact:true}).click();await p.locator('dialog').getByRole('button',{name:'Не менять',exact:true}).click();
  assert.match(await p.getByRole('button',{name:'Изменить сумму'}).innerText(),/450/);assert.equal(await p.getByRole('button',{name:'Выбрать категорию'}).innerText(),'Продукты');
  assert.deepEqual((await records(p,[labDemo]))[labDemo].vault,demoBefore.vault,'Review must not write an operation before Save');
@@ -64,16 +65,15 @@ try{
  await p.reload();await visible(p,'.frx-pad');
  assert.deepEqual((await records(p,[labDemo]))[labDemo],demoAfter,'Demo ledger survives reload');
  // Full-draft Cancel dialog: safe dismissal preserves amount; confirmation leaves data unchanged.
- await digits(p,['1','2']);await p.getByRole('button',{name:'Отмена',exact:true}).click();await p.getByRole('button',{name:'Продолжить ввод',exact:true}).click();assert.match(await p.locator('.frx-pad output').innerText(),/12/);
- await p.getByRole('button',{name:'Отмена',exact:true}).click();await p.getByRole('button',{name:'Отменить ввод',exact:true}).click();assert.match(await p.locator('.frx-pad output').innerText(),/0/);assert.equal(await menu.getAttribute('aria-label'),'Открыть меню');
+ await digits(p,['1','2']);await p.getByRole('button',{name:'Отменить',exact:true}).click();await p.getByRole('button',{name:'Продолжить ввод',exact:true}).click();assert.match(await p.locator('.frx-pad output').innerText(),/12/);
+ await p.getByRole('button',{name:'Отменить',exact:true}).click();await p.getByRole('button',{name:'Отменить ввод',exact:true}).click();assert.match(await p.locator('.frx-pad output').innerText(),/0/);assert.equal(await menu.getAttribute('aria-label'),'Открыть меню');
  assert.deepEqual((await records(p,[labDemo]))[labDemo],demoAfter);
- // A full cancellation is available in the picker and later review steps.
- await digits(p,['2','0']);await p.getByRole('button',{name:'Другие категории',exact:true}).click();await visible(p,'[data-category-results]');await dismissTip(p);assert.equal(await menu.getAttribute('aria-label'),'Отмена');
- await menu.click();await visible(p,'dialog.frx-confirm');assert.ok(await p.locator('[data-category-results]').isVisible());await p.getByRole('button',{name:'Продолжить ввод',exact:true}).click();assert.ok(await p.locator('[data-category-results]').isVisible());
+ await digits(p,['2','0']);await p.getByRole('button',{name:'Другие категории',exact:true}).click();await visible(p,'[data-category-results]');await dismissTip(p);assert.equal(await menu.getAttribute('data-frx-cancel'),null);
+ await p.getByRole('button',{name:'Назад',exact:true}).click();await visible(p,'.frx-pad');
  await menu.click();await p.getByRole('button',{name:'Отменить ввод',exact:true}).click();await visible(p,'.frx-pad');assert.equal(await menu.getAttribute('aria-label'),'Открыть меню');
  assert.deepEqual((await records(p,[labDemo]))[labDemo],demoAfter);
  // Income uses the same cancellation state, no unconfirmed transactions.
- await p.locator('.frx-switch').getByRole('button',{name:'Доход',exact:true}).click();await digits(p,['3','0']);assert.equal(await menu.getAttribute('aria-label'),'Отмена');await menu.click();await p.getByRole('button',{name:'Отменить ввод',exact:true}).click();assert.equal(await menu.getAttribute('aria-label'),'Открыть меню');assert.deepEqual((await records(p,[labDemo]))[labDemo],demoAfter);
+ await p.locator('.frx-switch').getByRole('button',{name:'Доход',exact:true}).click();await digits(p,['3','0']);assert.equal(await menu.getAttribute('aria-label'),'Отменить');await menu.click();await p.getByRole('button',{name:'Отменить ввод',exact:true}).click();assert.equal(await menu.getAttribute('aria-label'),'Открыть меню');assert.deepEqual((await records(p,[labDemo]))[labDemo],demoAfter);
  const normal=await ctx.newPage();normal.on('pageerror',e=>errors.push('lab normal '+e.message));await normal.goto(origin+lab);await visible(normal,'.frx-pad');await controller(normal,lab);
  const normalBefore=(await records(normal,[labOrdinary]))[labOrdinary];assert.notEqual(active(normalBefore).vault.datasetId,active(demoAfter).vault.datasetId);
  assert.deepEqual(await records(normal,ordinaryNames),before,'Lab usage must not touch any other environment ledger');
@@ -114,3 +114,4 @@ try{
  assert.deepEqual(await records(normal,ordinaryNames),before);assert.deepEqual(errors,[]);
  console.log('Open UI v195: actual quick-entry save once, cancellation, demo/normal databases, main/review/legacy ledger isolation, scoped settings/caches/manifest, offline reload, Full/Lite and demo reset PASS');
 }finally{await browser?.close();server.close();}
+
