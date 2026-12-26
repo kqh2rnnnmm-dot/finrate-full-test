@@ -79,6 +79,10 @@ export function refine197({js,css}){
  sub("items.length?'Другие категории':'Выбрать категорию';","items.length?'Другие категории':'Выбрать категорию';q('.frx-next').toggleAttribute('data-forward197',!ctx?.editing);");
  js+='\n;'+[settings197,slide197,setup197].map(fn=>fn.toString()).join('\n')+'\nlet lastMonth197=-Infinity;setup197();';
  css=css.replace('--fr-side-gap:24px','--fr-side-gap:12px').replace(/@keyframes frx-blue[^\n]+/,s=>s.replaceAll('#fff','var(--panel)'));
+ // Only the horizontal argument of legacy outer boxes. Preserve vertical rhythms.
+ css=css.replace(/((?:padding|margin|inset):(?:[0-9]+(?:px)?|var\(--category-search-top\)|max\(16px,var\(--fr-viewport-top\)\)) )24px(?=[ ;}])/g,'$1var(--fr-side-gap)')
+  .replaceAll('left:24px;right:24px','left:var(--fr-side-gap);right:var(--fr-side-gap)')
+  .replace('width:calc(100% - 48px);min-height:54px','width:auto;min-height:54px');
  css+=`
 #finrate .fr-app .fr-persistent-menu,#finrate .fr-app .fr-header .fr-category-new{right:var(--fr-side-gap)!important}
 #finrate .fr-app .fr-persistent-menu{padding:0;transition:width .39s cubic-bezier(.35,0,.22,1),border-radius .39s ease}
