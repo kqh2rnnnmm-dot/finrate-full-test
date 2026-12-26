@@ -70,6 +70,8 @@ try{
  assert.deepEqual((await records(p,[labDemo]))[labDemo],demoAfter);
  await digits(p,['2','0']);await p.getByRole('button',{name:'Другие категории',exact:true}).click();await visible(p,'[data-category-results]');await dismissTip(p);assert.equal(await menu.getAttribute('data-frx-cancel'),null);
  await p.getByRole('button',{name:'Назад',exact:true}).click();await visible(p,'.frx-pad');
+ assert.match(await p.locator(".frx-pad output").innerText(),/20/);
+ await p.addLocatorHandler(p.locator("dialog[data-help-tip][open]"),async tip=>{await tip.getByRole("button",{name:"Понятно",exact:true}).click()});
  await menu.click();await p.getByRole('button',{name:'Отменить ввод',exact:true}).click();await visible(p,'.frx-pad');assert.equal(await menu.getAttribute('aria-label'),'Открыть меню');
  assert.deepEqual((await records(p,[labDemo]))[labDemo],demoAfter);
  // Income uses the same cancellation state, no unconfirmed transactions.
