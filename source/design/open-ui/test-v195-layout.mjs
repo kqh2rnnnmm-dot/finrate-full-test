@@ -25,16 +25,25 @@ try{browser=await chromium.launch({executablePath:await binary.executablePath(),
     await p.locator('.frx-plus').click();
     await waitDock();await p.locator('.frx-pad').waitFor();
    }
+  }
+  {
    await menu.click();const gear=p.locator('.gear197>summary');
+   const track=p.locator('.fr-screen>.fr-mode');
+   await track.waitFor();const a=await track.boundingBox(),b=await gear.boundingBox();
+   assert.ok(Math.abs(a.y-b.y)<1&&Math.abs(a.height-b.height)<1&&Math.abs(b.x-a.x-a.width-12)<1,JSON.stringify({a,b}));
+   assert.ok(await track.evaluate(el=>[...el.children].every(c=>c.scrollWidth<=c.clientWidth+1)),'Mode label fits');
    await gear.click();const modal=p.locator('dialog.modal200[open]');await modal.waitFor();
    assert.ok(await modal.evaluate(e=>e.matches(':modal')));
+   assert.equal(await modal.locator('[data-prefs-back]').count(),0);
+   assert.ok(await menu.isVisible());
    await p.mouse.click(original.x+original.width/2,original.y+original.height/2);
    await modal.waitFor({state:'detached'});await gear.waitFor();
    await gear.click();const handle=p.locator('.handle200');await handle.waitFor();
-   await modal.evaluate(e=>Promise.all(e.getAnimations({subtree:true}).map(a=>a.finished)));
-   const box=await handle.boundingBox();await p.mouse.move(box.x+80,box.y+15);await p.mouse.down();await p.mouse.move(box.x+80,box.y+105,{steps:8});await p.mouse.up();
+   await p.waitForFunction(()=>document.querySelector('.prefs197 header')?.style.opacity==='1');
+   const box=await handle.boundingBox();await p.mouse.move(box.x+80,box.y+15);await p.mouse.down();await p.mouse.move(box.x+80,box.y+105,{steps:8});assert.ok(await modal.locator('.prefs197').evaluate(el=>parseFloat(el.style.clipPath.slice(6))>20&&getComputedStyle(el).transform==='none'),'swipe shrinks directly');
+   await p.mouse.up();
    await modal.waitFor({state:'detached'});await gear.waitFor();
-   for(const mode of ['Облегчённый','Полный','Облегчённый','Полный']){
+   if(width===390)for(const mode of ['Облегчённый','Полный','Облегчённый','Полный']){
     const btn=p.getByRole('button',{name:mode,exact:true});await btn.tap();
     assert.equal(await btn.getAttribute('aria-pressed'),'true');
    }

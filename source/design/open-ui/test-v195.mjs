@@ -41,7 +41,7 @@ try{
  const originalStorage=await pages[0].evaluate(()=>Object.fromEntries(Object.entries(localStorage)));
  const p=await ctx.newPage();p.on('pageerror',e=>errors.push('lab '+e.message));
  await p.goto(origin+lab+'?demo=1');await visible(p,'.frx-pad');await controller(p,lab);
- assert.equal(await p.locator('#finrate').getAttribute('data-release'),'0.2.0-review.200');
+ assert.equal(await p.locator('#finrate').getAttribute('data-release'),'0.2.0-review.201');
  const demoBefore=(await records(p,[labDemo]))[labDemo];
  const menu=p.locator('.fr-persistent-menu');assert.equal(await menu.getAttribute('aria-label'),'Открыть меню');assert.equal(await p.locator('.frx-picks button:enabled').count(),0);
  assert.ok(await p.locator('.frx-picks').isHidden());assert.ok(await p.locator('.frx-next').isHidden());
@@ -99,7 +99,7 @@ try{
  // The two modes inside the lab share its dataset, not a sibling environment's settings.
  await p.locator('.fr-persistent-menu').click();await p.getByRole('button',{name:'Облегчённый',exact:true}).click();
  await p.waitForFunction(k=>localStorage.getItem(k)==='lite',prefix+'finrate-review-view-v1');
- await p.locator('.gear197>summary').click();await p.locator('.prefs197 [data-prefs-back]').click();await p.locator('.gear197:not([open])>summary').waitFor();
+ await p.locator('.gear197>summary').click();await p.locator('.prefs197 .handle200').click();await p.locator('.gear197:not([open])>summary').waitFor();
  assert.deepEqual((await records(p,[labDemo]))[labDemo],demoAfter);
  if(!await p.getByRole('button',{name:'Полный',exact:true}).isVisible())await p.locator('.fr-persistent-menu').click();await p.getByRole('button',{name:'Полный',exact:true}).click();
  await p.waitForFunction(k=>localStorage.getItem(k)==='full',prefix+'finrate-review-view-v1');
