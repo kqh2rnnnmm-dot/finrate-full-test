@@ -17,6 +17,28 @@ try{browser=await chromium.launch({executablePath:await binary.executablePath(),
   await p.locator('.frx-pad').waitFor();await p.locator('.flow198').waitFor({state:'detached'});
   assert.equal(await p.locator('.frx-pad').count(),1);
   assert.equal(await menu.evaluate(b=>getComputedStyle(b).borderTopWidth),'0px');
+  if(width===390){
+   const waitDock=async()=>{await p.locator('.flow198').waitFor({state:'detached'})};
+   for(const name of ['Сводка','План','Операции']){
+    await p.locator('.frx-open').click();await waitDock();
+    await p.locator('.fr-bottom-nav button').filter({hasText:name}).click();
+    await p.locator('.frx-plus').click();
+    await waitDock();await p.locator('.frx-pad').waitFor();
+   }
+   await menu.click();const gear=p.locator('.gear197>summary');
+   await gear.click();const modal=p.locator('dialog.modal200[open]');await modal.waitFor();
+   assert.ok(await modal.evaluate(e=>e.matches(':modal')));
+   await p.mouse.click(original.x+original.width/2,original.y+original.height/2);
+   await modal.waitFor({state:'detached'});await gear.waitFor();
+   await gear.click();const handle=p.locator('.handle200');await handle.waitFor();
+   await modal.evaluate(e=>Promise.all(e.getAnimations({subtree:true}).map(a=>a.finished)));
+   const box=await handle.boundingBox();await p.mouse.move(box.x+80,box.y+15);await p.mouse.down();await p.mouse.move(box.x+80,box.y+105,{steps:8});await p.mouse.up();
+   await modal.waitFor({state:'detached'});await gear.waitFor();
+   for(const mode of ['Облегчённый','Полный','Облегчённый','Полный']){
+    const btn=p.getByRole('button',{name:mode,exact:true});await btn.tap();
+    assert.equal(await btn.getAttribute('aria-pressed'),'true');
+   }
+  }
   assert.deepEqual(errors,[]);await ctx.close();console.log('Open UI layout',width,theme,'PASS');
  }
 }finally{await browser?.close();server.close()}
