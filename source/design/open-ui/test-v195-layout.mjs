@@ -11,7 +11,13 @@ try{browser=await chromium.launch({executablePath:await binary.executablePath(),
   await p.waitForFunction(()=>getComputedStyle(document.querySelector(".frx-menu-caption")).opacity==="1");assert.ok(await menu.evaluate(e=>{const c=e.querySelector(".frx-menu-caption");return c.clientWidth>=c.scrollWidth-1&&c.clientHeight>=c.scrollHeight&&getComputedStyle(e.querySelector(".fr-menu-bars")).opacity==="0"}),"caption fits without bars");
   assert.equal(await p.locator('.frx-cancel').count(),0,'no separate cancel overlay');await p.getByRole('button',{name:'Другие категории',exact:true}).click();await p.locator('[data-category-results]').waitFor();if(await p.getByRole('button',{name:'Понятно',exact:true}).isVisible())await p.getByRole('button',{name:'Понятно',exact:true}).click();assert.equal(await menu.getAttribute('data-frx-cancel'),null);await p.getByRole('button',{name:'Назад',exact:true}).click();await p.waitForFunction(()=>document.querySelectorAll('.frx-pad').length===1);await p.locator('.frx-pad').waitFor();
  await p.addLocatorHandler(p.locator("dialog[data-help-tip][open]"),async tip=>{await tip.getByRole("button",{name:"Понятно",exact:true}).click()});
-  await menu.click();await p.locator('dialog.frx-confirm').waitFor();let modal=await p.locator('dialog.frx-confirm').boundingBox();assert.ok(modal.width<=340&&modal.height<height,'compact dialog');await p.getByRole('button',{name:'Отменить ввод',exact:true}).click();await p.waitForFunction(()=>document.querySelectorAll('.frx-pad').length===1);await p.locator('.frx-pad').waitFor();assert.match(await p.locator('.frx-pad output').innerText(),/^0/);assert.equal(await menu.getAttribute('aria-label'),'Открыть меню');assert.deepEqual(errors,[]);await ctx.close();console.log('Open UI layout',width,theme,'PASS');
+  await menu.click();await p.locator('dialog.frx-confirm').waitFor();let modal=await p.locator('dialog.frx-confirm').boundingBox();assert.ok(modal.width<=340&&modal.height<height,'compact dialog');await p.getByRole('button',{name:'Отменить ввод',exact:true}).click();await p.waitForFunction(()=>document.querySelectorAll('.frx-pad').length===1);await p.locator('.frx-pad').waitFor();assert.match(await p.locator('.frx-pad output').innerText(),/^0/);assert.equal(await menu.getAttribute('aria-label'),'Открыть меню');await p.getByRole('button',{name:'Открыть разделы'}).click();
+  await p.locator('.frx-plus').waitFor();await p.locator('.flow198').waitFor({state:'detached'});
+  await p.locator('.frx-plus').click();
+  await p.locator('.frx-pad').waitFor();await p.locator('.flow198').waitFor({state:'detached'});
+  assert.equal(await p.locator('.frx-pad').count(),1);
+  assert.equal(await menu.evaluate(b=>getComputedStyle(b).borderTopWidth),'0px');
+  assert.deepEqual(errors,[]);await ctx.close();console.log('Open UI layout',width,theme,'PASS');
  }
 }finally{await browser?.close();server.close()}
 
