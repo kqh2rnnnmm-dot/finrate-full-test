@@ -38,7 +38,8 @@ export async function buildOpenUi195(outdir,{writeIndex=false,verifyIndex=true}=
  patch=(await import("./patch-v196.mjs")).refine(patch);
  patch=(await import("./patch-v197.mjs")).refine197(patch);
  patch=(await import("./patch-v198.mjs")).refine198(patch);
- const release={release:'0.2.0-review.198',id:sha256(Buffer.from(patch.js+'\n'+patch.css)).slice(0,16),changes:['Плавные переходы островов и меню','Выбор категории, счёта и изменение суммы']};
+ patch=(await import("./patch-v199.mjs")).refine199(patch);
+ const release={release:'0.2.0-review.199',id:sha256(Buffer.from(patch.js+'\n'+patch.css)).slice(0,16),changes:['Острова, шторка настроек и быстрые категории','Поля ввода и проверка черновика']};
  const rename=key=>key.replace(activeId,release.id);
  for(const [name,bytes] of [...files])if(name.includes(activeId))files.set(rename(name),name.startsWith('app-')?Buffer.from(patch.js):name.startsWith('styles-')?Buffer.from(patch.css):bytes);
  files.set('version.json',Buffer.from(JSON.stringify(release)+'\n'));
@@ -49,7 +50,7 @@ export async function buildOpenUi195(outdir,{writeIndex=false,verifyIndex=true}=
  const manifest=JSON.parse(files.get('manifest.webmanifest'));
  manifest.id=scopePath;manifest.name='FinRate · Open UI Experiment';manifest.short_name='FinRate Open UI';
  files.set('manifest.webmanifest',Buffer.from(JSON.stringify(manifest,null,2)+'\n'));
- const html=files.get('index.html').toString().replaceAll(activeId,release.id).replace('data-previous="70e4222abf589239"','data-previous="'+activeId+'"').replace('0.2.0-review.194','0.2.0-review.198').replace('<html ','<html data-finrate-environment="experiment-open-ui" ').replace('<head>','<head>\n<meta name="robots" content="noindex,nofollow">').replace('<title>FinRate Full</title>','<title>FinRate · Open UI Experiment</title>');
+ const html=files.get('index.html').toString().replaceAll(activeId,release.id).replace('data-previous="70e4222abf589239"','data-previous="'+activeId+'"').replace('0.2.0-review.194','0.2.0-review.199').replace('<html ','<html data-finrate-environment="experiment-open-ui" ').replace('<head>','<head>\n<meta name="robots" content="noindex,nofollow">').replace('<title>FinRate Full</title>','<title>FinRate · Open UI Experiment</title>');
  assert.ok(html.includes('data-build="'+release.id+'"'));
  files.set('index.html',Buffer.from(html));
  // Existing Pages workflows copy this checked-in index after running the build.

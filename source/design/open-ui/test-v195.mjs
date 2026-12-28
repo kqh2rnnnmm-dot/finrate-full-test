@@ -41,7 +41,7 @@ try{
  const originalStorage=await pages[0].evaluate(()=>Object.fromEntries(Object.entries(localStorage)));
  const p=await ctx.newPage();p.on('pageerror',e=>errors.push('lab '+e.message));
  await p.goto(origin+lab+'?demo=1');await visible(p,'.frx-pad');await controller(p,lab);
- assert.equal(await p.locator('#finrate').getAttribute('data-release'),'0.2.0-review.198');
+ assert.equal(await p.locator('#finrate').getAttribute('data-release'),'0.2.0-review.199');
  const demoBefore=(await records(p,[labDemo]))[labDemo];
  const menu=p.locator('.fr-persistent-menu');assert.equal(await menu.getAttribute('aria-label'),'Открыть меню');assert.equal(await p.locator('.frx-picks button:enabled').count(),0);
  assert.ok(await p.locator('.frx-picks').isHidden());assert.ok(await p.locator('.frx-next').isHidden());
@@ -89,6 +89,13 @@ try{
  await ctx.setOffline(true);for(const q of pages){await q.reload();await visible(q,'[data-entry=expense]');}for(const q of [p,normal]){await q.reload();await visible(q,'.frx-pad');}
  assert.deepEqual(await records(normal,ordinaryNames),before);assert.deepEqual((await records(p,[labDemo]))[labDemo],demoAfter);
  await ctx.setOffline(false);
+ // Amount -> picker -> review -> picker -> erased draft must allow a mode change.
+ await digits(p,['5','7']);await p.getByRole('button',{name:'Другие категории',exact:true}).click();await dismissTip(p);
+ await p.getByRole('button',{name:'Продукты',exact:true}).first().click();await visible(p,'[data-action=save]');await dismissTip(p);
+ await p.getByRole('button',{name:'Назад',exact:true}).click();await visible(p,'[data-category-results]');
+ await p.getByRole('button',{name:'Назад',exact:true}).click();await visible(p,'.frx-pad');
+ for(let i=0;i<2;i++)await p.getByRole('button',{name:'Удалить цифру'}).click();
+ assert.equal(await menu.getAttribute('aria-label'),'Открыть меню');
  // The two modes inside the lab share its dataset, not a sibling environment's settings.
  await p.locator('.fr-persistent-menu').click();await p.getByRole('button',{name:'Облегчённый',exact:true}).click();
  await p.waitForFunction(k=>localStorage.getItem(k)==='lite',prefix+'finrate-review-view-v1');
