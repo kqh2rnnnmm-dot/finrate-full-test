@@ -41,7 +41,7 @@ try{
  const originalStorage=await pages[0].evaluate(()=>Object.fromEntries(Object.entries(localStorage)));
  const p=await ctx.newPage();p.on('pageerror',e=>errors.push('lab '+e.message));
  await p.goto(origin+lab+'?demo=1');await visible(p,'.frx-pad');await controller(p,lab);
- assert.equal(await p.locator('#finrate').getAttribute('data-release'),'0.2.0-review.202');
+ assert.equal(await p.locator('#finrate').getAttribute('data-release'),'0.2.0-review.203');
  const demoBefore=(await records(p,[labDemo]))[labDemo];
  const menu=p.locator('.fr-persistent-menu');assert.equal(await menu.getAttribute('aria-label'),'Открыть меню');assert.equal(await p.locator('.frx-picks button:enabled').count(),0);
  assert.ok(await p.locator('.frx-picks').isHidden());assert.ok(await p.locator('.frx-next').isHidden());
