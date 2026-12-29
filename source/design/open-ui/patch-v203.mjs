@@ -45,6 +45,7 @@ export function refine203({js,css}){
 #finrate#finrate .fr-app :is(.fr-mode,.fr-section-tabs,.fr-account-tabs,.month-switch,.frx-picks,.fr-category-carousel,.fr-category-carousel-highlight,.frx-switch,.frx-switch i,.fr-tab-highlight,[data-swipe]),
 #finrate#finrate .fr-app [data-swipe]::before,
 #finrate#finrate .fr-app :is(.fr-account-tabs,.fr-section-tabs,.fr-mode,.month-switch)>button{border-radius:999px}
+html[data-fader=dark] #finrate#finrate .fr-app .fr-section-field.fu-money-field:not(:has([aria-invalid=true],.is-invalid)){background:#303440!important;box-shadow:inset 0 3px 6px #0005!important}
 #finrate#finrate .fr-find button[data-action=attachment-filter][aria-pressed=true]{background:var(--ink);color:var(--panel);box-shadow:none;border-color:transparent}
 #finrate#finrate .fr-plan-drawer>.fr-drawer-body{box-sizing:border-box;align-self:flex-start;width:var(--sheet-width,100%);max-width:none;padding-inline:var(--fr-side-gap);transition:none}
 #finrate#finrate .fr-plan-drawer .fr-drawer-title:not(.fr-visually-hidden){box-sizing:border-box;width:var(--sheet-width,100%);text-align:center;pointer-events:none}
