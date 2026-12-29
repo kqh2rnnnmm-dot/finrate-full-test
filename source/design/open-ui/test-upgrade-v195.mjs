@@ -24,7 +24,7 @@ try{
  await p.getByRole('button',{name:'Позже',exact:true}).click();await boot(p,194);assert.deepEqual(await revision(p),before);
  // Reopen the deferred update via the actual settings step.
  await p.getByRole('button',{name:'Открыть меню',exact:true}).click();await p.getByText('Настройки и помощь',{exact:true}).click();await p.getByRole('button',{name:'Обновление приложения',exact:true}).click();await p.getByRole('button',{name:'Обновить',exact:true}).waitFor({timeout:25000});await p.getByRole('button',{name:'Обновить',exact:true}).click();
- await p.waitForFunction(()=>document.getElementById('finrate')?.dataset.release==='0.2.0-review.201',{},{timeout:25000});await boot(p,201);assert.deepEqual(await revision(p),before);await ctx.setOffline(true);await p.reload();await boot(p,201);assert.deepEqual(await revision(p),before);assert.deepEqual(errors,[]);
- console.log('v194 -> v201 explicit update: postponement retains old version; accept opens new; demo ledger unchanged, offline reopens PASS');
+ await p.waitForFunction(()=>document.getElementById('finrate')?.dataset.release==='0.2.0-review.202',{},{timeout:25000});await boot(p,202);assert.deepEqual(await revision(p),before);await ctx.setOffline(true);await p.reload();await boot(p,202);assert.deepEqual(await revision(p),before);assert.deepEqual(errors,[]);
+ console.log('v194 -> v202 explicit update: postponement retains old version; accept opens new; demo ledger unchanged, offline reopens PASS');
 }finally{await browser?.close();server.close();await rm(tmp,{recursive:true,force:true})}
 
