@@ -41,8 +41,18 @@ try{
  const originalStorage=await pages[0].evaluate(()=>Object.fromEntries(Object.entries(localStorage)));
  const p=await ctx.newPage();p.on('pageerror',e=>errors.push('lab '+e.message));
  await p.goto(origin+lab+'?demo=1');await visible(p,'.frx-pad');await controller(p,lab);
- assert.equal(await p.locator('#finrate').getAttribute('data-release'),'0.2.0-review.206');
+ assert.equal(await p.locator('#finrate').getAttribute('data-release'),'0.2.0-review.207');
  const demoBefore=(await records(p,[labDemo]))[labDemo];
+ // A hold selects the target even when starting on the opposite side.
+ const expense=p.locator('.frx-switch [data-kind=expense]');
+ await p.locator('.frx-switch [data-kind=income]').click();
+ await expense.click({delay:410});
+ const plans=p.getByRole('dialog',{name:'Обязательные платежи'});
+ await plans.waitFor({timeout:5000});
+ assert.equal(await expense.getAttribute('aria-pressed'),'true');
+ assert.ok(await plans.getByRole('button').count()>0);
+ await p.keyboard.press('Escape');await plans.waitFor({state:'detached'});
+ assert.deepEqual((await records(p,[labDemo]))[labDemo],demoBefore);
  const menu=p.locator('.fr-persistent-menu');assert.equal(await menu.getAttribute('aria-label'),'Открыть меню');assert.equal(await p.locator('.frx-picks button:enabled').count(),0);
  assert.ok(await p.locator('.frx-picks').isHidden());assert.ok(await p.locator('.frx-next').isHidden());
  await digits(p,['4','5','0']);assert.equal(await menu.getAttribute('aria-label'),'Отменить');assert.equal(await p.locator('.frx-picks button[data-step="-1"]').count(),0,'First category has no left neighbor');
@@ -89,20 +99,15 @@ try{
  await ctx.setOffline(true);for(const q of pages){await q.reload();await visible(q,'[data-entry=expense]');}for(const q of [p,normal]){await q.reload();await visible(q,'.frx-pad');}
  assert.deepEqual(await records(normal,ordinaryNames),before);assert.deepEqual((await records(p,[labDemo]))[labDemo],demoAfter);
  await ctx.setOffline(false);
- // Amount -> picker -> review -> picker -> erased draft must allow a mode change.
+ // Amount -> picker -> review -> picker -> erased draft must allow opening settings.
  await digits(p,['5','7']);await p.getByRole('button',{name:'Другие категории',exact:true}).click();await dismissTip(p);
  await p.getByRole('button',{name:'Продукты',exact:true}).first().click();await visible(p,'[data-action=save]');await dismissTip(p);
  await p.getByRole('button',{name:'Назад',exact:true}).click();await visible(p,'[data-category-results]');
  await p.getByRole('button',{name:'Назад',exact:true}).click();await visible(p,'.frx-pad');
  for(let i=0;i<2;i++)await p.getByRole('button',{name:'Удалить цифру'}).click();
  assert.equal(await menu.getAttribute('aria-label'),'Открыть меню');
- // The two modes inside the lab share its dataset, not a sibling environment's settings.
- await p.locator('.fr-persistent-menu').click();await p.getByRole('button',{name:'Облегчённый',exact:true}).click();
- await p.waitForFunction(k=>localStorage.getItem(k)==='lite',prefix+'finrate-review-view-v1');
+ await p.locator(".fr-persistent-menu").click();assert.equal(await p.locator(".fr-mode").count(),0);assert.equal(await p.locator("#finrate").getAttribute("data-edition"),"lite");
  await p.locator('.gear197>summary').click();await p.locator('.prefs197 .handle200').click();await p.locator('.gear197:not([open])>summary').waitFor();
- assert.deepEqual((await records(p,[labDemo]))[labDemo],demoAfter);
- if(!await p.getByRole('button',{name:'Полный',exact:true}).isVisible())await p.locator('.fr-persistent-menu').click();await p.getByRole('button',{name:'Полный',exact:true}).click();
- await p.waitForFunction(k=>localStorage.getItem(k)==='full',prefix+'finrate-review-view-v1');
  assert.deepEqual((await records(p,[labDemo]))[labDemo],demoAfter);
  // Saved-operation cancellation is different from discarding a draft: keep/confirm in-place and mutate once only after confirmation.
  if(await p.getByRole('button',{name:'Закрыть меню',exact:true}).isVisible())await p.getByRole('button',{name:'Закрыть меню',exact:true}).click();
@@ -122,6 +127,6 @@ try{
  const reset=(await records(p,[labDemo]))[labDemo];assert.notEqual(active(reset).vault.datasetId,active(demoAfter).vault.datasetId);
  assert.deepEqual((await records(normal,[labOrdinary]))[labOrdinary],normalBefore);
  assert.deepEqual(await records(normal,ordinaryNames),before);assert.deepEqual(errors,[]);
- console.log('Open UI v195: actual quick-entry save once, cancellation, demo/normal databases, main/review/legacy ledger isolation, scoped settings/caches/manifest, offline reload, Full/Lite and demo reset PASS');
+ console.log('Open UI v207: actual quick-entry save once, cancellation, demo/normal databases, main/review/legacy ledger isolation, scoped settings/caches/manifest, offline reload, Lite plans and demo reset PASS');
 }finally{await browser?.close();server.close();}
 

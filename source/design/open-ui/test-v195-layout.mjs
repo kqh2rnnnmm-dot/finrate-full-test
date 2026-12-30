@@ -39,11 +39,7 @@ try{browser=await chromium.launch({executablePath:await binary.executablePath(),
   }
   {
    await menu.click();const gear=p.locator('.gear197>summary');
-   const track=p.locator('.fr-screen>.fr-mode');
-   await track.waitFor();const a=await track.boundingBox(),b=await gear.boundingBox();
-   assert.ok(Math.abs(a.y-b.y)<1&&Math.abs(a.height-b.height)<1&&Math.abs(b.x-a.x-a.width-12)<1,JSON.stringify({a,b}));
-   assert.ok(await track.evaluate(el=>[...el.children].every(c=>c.scrollWidth<=c.clientWidth+1)),'Mode label fits');
-   if(width===390)await pull(track);
+   await gear.waitFor();assert.equal(await p.locator(".fr-mode").count(),0);
    await gear.click();const modal=p.locator('dialog.modal200[open]');await modal.waitFor();
    assert.ok(await modal.evaluate(e=>e.matches(':modal')));
    assert.equal(await modal.locator('[data-prefs-back]').count(),0);
@@ -55,10 +51,6 @@ try{browser=await chromium.launch({executablePath:await binary.executablePath(),
    const box=await handle.boundingBox();await p.mouse.move(box.x+80,box.y+15);await p.mouse.down();await p.mouse.move(box.x+80,box.y+105,{steps:8});assert.ok(await modal.locator('.prefs197').evaluate(el=>parseFloat(el.style.clipPath.slice(6))>20&&getComputedStyle(el).transform==='none'),'swipe shrinks directly');
    await p.mouse.up();
    await modal.waitFor({state:'detached'});await gear.waitFor();
-   if(width===390)for(const mode of ['Облегчённый','Полный','Облегчённый','Полный']){
-    const btn=p.getByRole('button',{name:mode,exact:true});await btn.tap();
-    assert.equal(await btn.getAttribute('aria-pressed'),'true');
-   }
   }
   assert.deepEqual(errors,[]);await ctx.close();console.log('Open UI layout',width,theme,'PASS');
  }
