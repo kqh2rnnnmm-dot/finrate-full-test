@@ -7,6 +7,26 @@ const intersects=(a,b)=>a.x<b.x+b.width&&a.x+a.width>b.x&&a.y<b.y+b.height&&a.y+
 try{browser=await chromium.launch({executablePath:await binary.executablePath(),args:binary.args.filter(a=>a!=='--single-process')});
  for(const [width,height,theme] of [[320,568,'dark'],[390,844,'light'],[1100,800,'light']]){
   const ctx=await browser.newContext({viewport:{width,height},colorScheme:theme,isMobile:width<500,hasTouch:width<500,reducedMotion:'no-preference'});const p=await ctx.newPage();let errors=[];p.on('pageerror',e=>errors.push(e.message));await p.goto('http://127.0.0.1:'+server.address().port+route+'?demo=1');await p.waitForFunction(()=>document.querySelectorAll('.frx-pad').length===1);await p.locator('.frx-pad').waitFor();const menu=p.locator('.fr-persistent-menu');const original=await menu.boundingBox();assert.ok(original);
+  assert.equal(await p.locator('.fr-demo-strip,.gear197').count(),0);
+  if(width===390){
+   const popup=p.locator('dialog.quick208[open]');
+   await menu.click({delay:390});
+   await popup.waitFor();
+   assert.equal(await popup.locator('[aria-pressed=true]').count(),1);
+   await popup.getByText('Настройки системы',{exact:true}).tap();
+   await p.locator('[data-screen=system-settings]').waitFor();
+   await p.getByRole('button',{name:'Назад',exact:true}).tap();
+   await popup.waitFor();await p.keyboard.press('Escape');await popup.waitFor({state:'detached'});
+   await p.locator('[data-number="4"]').tap();
+   const pick=p.locator('.frx-picks [data-step="0"]');
+   await pick.click({delay:390});await popup.waitFor();
+   await popup.locator('button').first().tap();
+   await p.locator('[data-action=save]').waitFor();
+   await p.getByRole('button',{name:'Назад',exact:true}).tap();
+   await popup.waitFor();assert.match(await p.locator('.frx-pad output').innerText(),/^4/);
+   await p.keyboard.press('Escape');await popup.waitFor({state:'detached'});
+   await p.locator('[data-number=backspace]').tap();
+  }
   const pull=async locator=>{
    const box=await locator.boundingBox(),x=box.x+box.width/(locator===nav?6:4),y=box.y+box.height/2;
    await p.mouse.move(x,y);await p.mouse.down();await p.mouse.move(x-55,y,{steps:8});await p.waitForTimeout(190);
@@ -38,16 +58,14 @@ try{browser=await chromium.launch({executablePath:await binary.executablePath(),
     await first.waitFor();await p.waitForTimeout(400);starts.push((await first.boundingBox()).y);
     if(name!=='Сводка'){
      await nav.locator('button').filter({hasText:name}).click({delay:390});
-     const popup=p.locator('dialog.quick208[open]');await popup.waitFor();
-     assert.equal(await popup.locator('button').count(),name==='План'?4:2);
-     await p.keyboard.press('Escape');await popup.waitFor({state:'detached'});
+     assert.equal(await p.locator("dialog.quick208[open]").count(),0);
     }
     await p.locator('.frx-plus').click();
     await waitDock();await p.locator('.frx-pad').waitFor();
    }
   }
   {
-   await menu.click();const gear=p.locator('.gear197>summary');
+   await menu.click();const gear=p.locator('[data-action=prefs209]');
    await gear.waitFor();assert.equal(await p.locator(".fr-mode").count(),0);
    if(starts.length){
     await p.waitForTimeout(400);starts.push((await p.locator('.fr-menu-list .mode-items').boundingBox()).y);
@@ -57,7 +75,7 @@ try{browser=await chromium.launch({executablePath:await binary.executablePath(),
    assert.ok(await modal.evaluate(e=>e.matches(':modal')));
    assert.equal(await modal.locator('[data-prefs-back]').count(),0);
    assert.ok(await menu.isVisible());
-   await p.mouse.click(original.x+original.width/2,original.y+original.height/2);
+   await p.waitForTimeout(220);await p.mouse.click(3,3);
    await modal.waitFor({state:'detached'});await gear.waitFor();
    await gear.click();await modal.waitFor();assert.equal(await modal.locator('.handle200').count(),0);await p.keyboard.press('Escape');
    await modal.waitFor({state:'detached'});await gear.waitFor();

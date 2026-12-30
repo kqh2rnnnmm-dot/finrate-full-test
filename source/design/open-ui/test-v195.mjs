@@ -41,7 +41,7 @@ try{
  const originalStorage=await pages[0].evaluate(()=>Object.fromEntries(Object.entries(localStorage)));
  const p=await ctx.newPage();p.on('pageerror',e=>errors.push('lab '+e.message));
  await p.goto(origin+lab+'?demo=1');await visible(p,'.frx-pad');await controller(p,lab);
- assert.equal(await p.locator('#finrate').getAttribute('data-release'),'0.2.0-review.208');
+ assert.equal(await p.locator('#finrate').getAttribute('data-release'),'0.2.0-review.209');
  const demoBefore=(await records(p,[labDemo]))[labDemo];
  // A hold selects the target even when starting on the opposite side.
  const expense=p.locator('.frx-switch [data-kind=expense]');
@@ -107,7 +107,7 @@ try{
  for(let i=0;i<2;i++)await p.getByRole('button',{name:'Удалить цифру'}).click();
  assert.equal(await menu.getAttribute('aria-label'),'Открыть меню');
  await p.locator(".fr-persistent-menu").click();assert.equal(await p.locator(".fr-mode").count(),0);assert.equal(await p.locator("#finrate").getAttribute("data-edition"),"lite");
- await p.locator('.gear197>summary').click();await p.locator('dialog.quick208').waitFor();await p.keyboard.press('Escape');await p.locator('dialog.quick208').waitFor({state:'detached'});
+ await p.locator('[data-action=prefs209]').click();await p.locator('dialog.quick208').waitFor();await p.keyboard.press('Escape');await p.locator('dialog.quick208').waitFor({state:'detached'});
  assert.deepEqual((await records(p,[labDemo]))[labDemo],demoAfter);
  // Saved-operation cancellation is different from discarding a draft: keep/confirm in-place and mutate once only after confirmation.
  if(await p.getByRole('button',{name:'Закрыть меню',exact:true}).isVisible())await p.getByRole('button',{name:'Закрыть меню',exact:true}).click();
@@ -118,7 +118,7 @@ try{
  await p.getByRole('button',{name:'Отменить операцию',exact:true}).click();await p.locator('dialog.frx-confirm').getByRole('button',{name:'Отменить операцию',exact:true}).click();await visible(p,'.fr-operation-list');
  const cancelled=(await records(p,[labDemo]))[labDemo];assert.equal(active(cancelled).vault.revision,active(demoAfter).vault.revision+1);
  // Only the demo ledger may be reset here; the test context is disposable.
- if(!await p.locator('.gear197>summary').isVisible())await p.locator('.fr-persistent-menu').click();await p.locator('.gear197>summary').click();
+ if(!await p.locator('[data-action=prefs209]').isVisible())await p.locator('.fr-persistent-menu').click();await p.locator('[data-action=prefs209]').click();
  await p.getByRole('button',{name:'Управление данными',exact:true}).click();
  await p.getByRole('button',{name:'Очистка данных',exact:true}).click();
  await p.getByRole('button',{name:'Полный сброс FinRate',exact:true}).click();
@@ -127,6 +127,6 @@ try{
  const reset=(await records(p,[labDemo]))[labDemo];assert.notEqual(active(reset).vault.datasetId,active(demoAfter).vault.datasetId);
  assert.deepEqual((await records(normal,[labOrdinary]))[labOrdinary],normalBefore);
  assert.deepEqual(await records(normal,ordinaryNames),before);assert.deepEqual(errors,[]);
- console.log('Open UI v208: actual quick-entry save once, cancellation, demo/normal databases, main/review/legacy ledger isolation, scoped settings/caches/manifest, offline reload, Lite plans and demo reset PASS');
+ console.log('Open UI v209: actual quick-entry save once, cancellation, demo/normal databases, main/review/legacy ledger isolation, scoped settings/caches/manifest, offline reload, Lite plans and demo reset PASS');
 }finally{await browser?.close();server.close();}
 
