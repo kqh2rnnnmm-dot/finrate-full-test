@@ -44,10 +44,11 @@ export async function buildOpenUi195(outdir,{writeIndex=false,verifyIndex=true}=
  patch=(await import("./patch-v202.mjs")).refine202(patch);
  patch=(await import("./patch-v203.mjs")).refine203(patch);
  patch=(await import("./patch-v205.mjs")).refine205(patch);
+ patch=(await import("./patch-v208.mjs")).refine208(patch);
  const bootKey="boot-"+activeId+".js";
  const bootText=files.get(bootKey).toString().replace("const fader=doc.dataset.faderChoice;","const fader='match';").replace("root.dataset.initialMode=lite?'lite':'full';","root.dataset.initialMode='lite';");
  assert.ok(bootText.includes("const fader='match';"));assert.ok(bootText.includes("root.dataset.initialMode='lite'"));
- const release={release:'0.2.0-review.207',id:sha256(Buffer.from(patch.js+'\n'+patch.css)).slice(0,16),changes:['Облегчённый интерфейс','Удерживайте «Расход» для платежей или «Доход» для поступлений']};
+ const release={release:'0.2.0-review.208',id:sha256(Buffer.from(patch.js+'\n'+patch.css)).slice(0,16),changes:['Единые отступы и меню настроек','Удерживайте «План» или «Операции» для быстрых действий']};
  const rename=key=>key.replace(activeId,release.id);
  for(const [name,bytes] of [...files])if(name.includes(activeId))files.set(rename(name),name.startsWith('app-')?Buffer.from(patch.js):name.startsWith('styles-')?Buffer.from(patch.css):name===bootKey?Buffer.from(bootText):bytes);
  files.set('version.json',Buffer.from(JSON.stringify(release)+'\n'));
@@ -58,7 +59,7 @@ export async function buildOpenUi195(outdir,{writeIndex=false,verifyIndex=true}=
  const manifest=JSON.parse(files.get('manifest.webmanifest'));
  manifest.id=scopePath;manifest.name='FinRate · Open UI Experiment';manifest.short_name='FinRate Open UI';
  files.set('manifest.webmanifest',Buffer.from(JSON.stringify(manifest,null,2)+'\n'));
- const html=files.get('index.html').toString().replaceAll(activeId,release.id).replace('data-previous="70e4222abf589239"','data-previous="'+activeId+'"').replace('0.2.0-review.194','0.2.0-review.207').replace('<html ','<html data-finrate-environment="experiment-open-ui" ').replace('<head>','<head>\n<meta name="robots" content="noindex,nofollow">').replace('<title>FinRate Full</title>','<title>FinRate · Open UI Experiment</title>');
+ const html=files.get('index.html').toString().replaceAll(activeId,release.id).replace('data-previous="70e4222abf589239"','data-previous="'+activeId+'"').replace('0.2.0-review.194','0.2.0-review.208').replace('<html ','<html data-finrate-environment="experiment-open-ui" ').replace('<head>','<head>\n<meta name="robots" content="noindex,nofollow">').replace('<title>FinRate Full</title>','<title>FinRate · Open UI Experiment</title>');
  assert.ok(html.includes('data-build="'+release.id+'"'));
  files.set('index.html',Buffer.from(html));
  // Existing Pages workflows copy this checked-in index after running the build.

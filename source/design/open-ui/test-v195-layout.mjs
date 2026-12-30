@@ -28,11 +28,20 @@ try{browser=await chromium.launch({executablePath:await binary.executablePath(),
   await p.locator('.frx-pad').waitFor();await p.locator('.flow198').waitFor({state:'detached'});
   assert.equal(await p.locator('.frx-pad').count(),1);
   assert.equal(await menu.evaluate(b=>getComputedStyle(b).borderTopWidth),'0px');
+  const starts=[];
   if(width===390){
    const waitDock=async()=>{await p.locator('.flow198').waitFor({state:'detached'})};
    for(const name of ['Сводка','План','Операции']){
     await p.locator('.frx-open').click();await waitDock();
     await p.locator('.fr-bottom-nav button').filter({hasText:name}).click();
+    const first=p.locator({'Сводка':'.fr-trend-card','План':'.fr-month','Операции':'.fr-toolbar'}[name]).first();
+    await first.waitFor();await p.waitForTimeout(400);starts.push((await first.boundingBox()).y);
+    if(name!=='Сводка'){
+     await nav.locator('button').filter({hasText:name}).click({delay:390});
+     const popup=p.locator('dialog.quick208[open]');await popup.waitFor();
+     assert.equal(await popup.locator('button').count(),name==='План'?4:2);
+     await p.keyboard.press('Escape');await popup.waitFor({state:'detached'});
+    }
     await p.locator('.frx-plus').click();
     await waitDock();await p.locator('.frx-pad').waitFor();
    }
@@ -40,16 +49,17 @@ try{browser=await chromium.launch({executablePath:await binary.executablePath(),
   {
    await menu.click();const gear=p.locator('.gear197>summary');
    await gear.waitFor();assert.equal(await p.locator(".fr-mode").count(),0);
-   await gear.click();const modal=p.locator('dialog.modal200[open]');await modal.waitFor();
+   if(starts.length){
+    await p.waitForTimeout(400);starts.push((await p.locator('.fr-menu-list .mode-items').boundingBox()).y);
+    assert.ok(Math.max(...starts)-Math.min(...starts)<1,JSON.stringify(starts));
+   }
+   await gear.click();const modal=p.locator('dialog.quick208[open]');await modal.waitFor();
    assert.ok(await modal.evaluate(e=>e.matches(':modal')));
    assert.equal(await modal.locator('[data-prefs-back]').count(),0);
    assert.ok(await menu.isVisible());
    await p.mouse.click(original.x+original.width/2,original.y+original.height/2);
    await modal.waitFor({state:'detached'});await gear.waitFor();
-   await gear.click();const handle=p.locator('.handle200');await handle.waitFor();
-   await p.waitForFunction(()=>document.querySelector('.prefs197 header')?.style.opacity==='1');
-   const box=await handle.boundingBox();await p.mouse.move(box.x+80,box.y+15);await p.mouse.down();await p.mouse.move(box.x+80,box.y+105,{steps:8});assert.ok(await modal.locator('.prefs197').evaluate(el=>parseFloat(el.style.clipPath.slice(6))>20&&getComputedStyle(el).transform==='none'),'swipe shrinks directly');
-   await p.mouse.up();
+   await gear.click();await modal.waitFor();assert.equal(await modal.locator('.handle200').count(),0);await p.keyboard.press('Escape');
    await modal.waitFor({state:'detached'});await gear.waitFor();
   }
   assert.deepEqual(errors,[]);await ctx.close();console.log('Open UI layout',width,theme,'PASS');
