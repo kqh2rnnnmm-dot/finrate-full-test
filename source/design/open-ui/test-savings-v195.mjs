@@ -12,6 +12,8 @@ const active=JSON.parse(await readFile(join(root,'version.json'),'utf8')).id;
 let js=await readFile(join(root,'app-'+active+'.js'),'utf8');
 // Test hook in ephemeral candidate only: real production archive and deployed files remain untouched.
 js=js.replace('var ym=e=>','globalThis.frSavingsTest={add:frSavingsAdd,goals:Jt,available:zi,month:gr,create:Vi,operation:Ar,cancel:Ja,funding:Nd,incomeLinks:Od,monthlyGoals:gm};var ym=e=>');
+// Start the old Full fixture only in this temporary test bundle, then reopen its ledger in default Lite.
+js=js.replace('jf(Ya.dataset.initialMode==="lite",!1)','jf(!location.search.includes("legacyFull=1")&&Ya.dataset.initialMode==="lite",!1)');
 let hooks=0;
 js=js.replaceAll('case"goal-fund":return Nt(',()=>{const doc=hooks++===0?'Re':'Fe';return 'case"goal-fund":globalThis.frSavingsTest.snapshot=()=>structuredClone('+doc+'());return Nt('});
 assert.equal(hooks,2);
@@ -25,7 +27,7 @@ try {
  const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce',serviceWorkers:'block'});
  let page=await context.newPage();page.on('pageerror',e=>console.error('PAGEERROR',e.message));
  const url='http://127.0.0.1:'+server.address().port;
- await page.goto(url+'/?demo=1');await page.locator('.frx-pad').waitFor({state:'visible'});
+ await page.goto(url+'/?demo=1&legacyFull=1');await page.locator('.frx-pad').waitFor({state:'visible'});
  async function openGoal(){
    await page.locator('.fr-persistent-menu').click();
    await page.getByText('Планы и отчёты',{exact:true}).click();
@@ -85,9 +87,9 @@ try {
  // Reload and verify persisted goal history, then switch shared ledger into Lite mode.
  await page.reload();await page.locator('.frx-pad').waitFor({state:'visible'});await openGoal();
  assert.equal(await page.getByText('test release',{exact:true}).count(),1);
- await page.reload();await page.locator('.frx-pad').waitFor({state:'visible'});
- await page.locator('.fr-persistent-menu').click();await page.getByRole('button',{name:'Облегчённый',exact:true}).click();
- await page.waitForFunction(()=>localStorage.getItem('finrate-env:experiment-open-ui:finrate-review-view-v1')==='lite');
+ await page.goto(url+'/?demo=1');await page.locator('.frx-pad').waitFor({state:'visible'});
+ assert.equal(await page.locator('#finrate').getAttribute('data-edition'),'lite');
+ await page.locator('.fr-persistent-menu').click();assert.equal(await page.locator('.fr-mode').count(),0);
  await page.getByText('Накопления',{exact:true}).first().click();await page.getByText('На поездку',{exact:true}).click();
  await fund('Из имеющихся средств');assert.deepEqual((await snapshot()).d,released.d);
  await submit(25,'test Lite');const lite=await snapshot();assert.equal(lite.goal.accumulated,released.goal.accumulated+2500);
