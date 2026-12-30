@@ -1,13 +1,24 @@
 import assert from 'node:assert/strict';
 
-function incomeMenu205(screen,seg,rows,state,choose,mode,valid){
+function incomeMenu205(screen,seg,rows,state,choose,mode,valid,change){
  const key='income-hold-205'+(mode.endsWith('-demo')?'-demo':'');
  const button=seg.querySelector('[data-kind=income]');
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  let hold,auto,down,opened=false,suppress=false;
  const seen=()=>{try{localStorage.setItem(key,'seen')}catch{}};
  const money=n=>(n/100).toLocaleString('ru-RU',{maximumFractionDigits:2})+' ₽';
+ let pending;
  const open=teaching=>{
+  clearTimeout(pending);
+  if(opened||!screen.isConnected||document.querySelector('dialog[open]'))return;
+  const moving=state.kind!=='income';
+  if(moving)change('income');
+  if(reduced.matches||!moving)return show(teaching);
+  pending=setTimeout(()=>{if(state.kind==='income'&&!state.opening)show(teaching)},420)
+ };
+ screen.addEventListener('pointerdown',()=>clearTimeout(pending),true);
+ screen.addEventListener('keydown',()=>clearTimeout(pending),true);
+ const show=teaching=>{
   if(opened||!screen.isConnected||document.querySelector('dialog[open]'))return;
   const b=button.getBoundingClientRect();if(!b.width)return;
   const dialog=document.createElement('dialog');
@@ -69,8 +80,9 @@ function incomeMenu205(screen,seg,rows,state,choose,mode,valid){
   screen.addEventListener('pointerdown',stop,{once:true,capture:true});
   auto=setTimeout(()=>{
    if(!screen.isConnected||state.value||document.querySelector('dialog[open]'))return;
+   if(state.kind!=='income')change('income');
    if(!reduced.matches)animation=button.animate([{transform:'none'},{transform:'scale(.92)',background:'var(--panel)'},{transform:'none'}],{duration:420});
-   auto=setTimeout(()=>{if(!state.value)open(true)},reduced.matches?0:355)
+   auto=setTimeout(()=>{if(!state.value)open(true)},reduced.matches?0:430)
   },550)
  }catch{}
 }
@@ -85,7 +97,7 @@ export function refine205({js,css}){
  sub("change(state.kind);\n return kind=>change(kind)",`change(state.kind);
  if(!ctx&&mode.startsWith('full')&&incomes.length)incomeMenu205(screen,seg,incomes,state,(row,amount)=>{
   state.value='';state.kind='income';planned('income',row,amount)
- },mode,valid);
+ },mode,valid,change);
  return kind=>change(kind)`);
  sub('function _e(h){if(w!=="home")return;let g=Ut()', 'function _e(h,row,amount){if(w!=="home")return;if(row)return st("income-choice",{pick205:row,amount});let g=Ut()');
  sub('open(n,s={}){if(n==="transfer"&&R()&&O("transfer"))return En();n==="transfer"&&(n="transfer-intro");let a=s.month??rr()', 'open(n,s={}){if(n==="income-choice"&&s.pick205)return vt(s.pick205,s.amount);if(n==="transfer"&&R()&&O("transfer"))return En();n==="transfer"&&(n="transfer-intro");let a=s.month??rr()');
@@ -93,6 +105,10 @@ export function refine205({js,css}){
  sub('n?He():f.start),()=>{if(c.pop()',`n?He():f.start),()=>{if(!n)try{const key='income-hold-205'+(Sn?'-demo':'');if(!localStorage.getItem(key))localStorage.setItem(key,'pending')}catch{}if(c.pop()`);
  sub('!$n.has(h),D=Nm','!$n.has(h)&&$n.size<2,D=Nm');
  sub('!Xr.has(g),N=qg','!Xr.has(g)&&Xr.size<2,N=qg');
+ // Reuse standard review rows, keeping the plan-specific actions and validation.
+ sub('function As(e,t,r,o,i="",u=!1){','function planRow206(id,label,value,icon,style,action){return As(id,label,value,icon,style).replace(`data-edit="${id}"`,`data-section-action="${action}" data-id="${id}"`)}function As(e,t,r,o,i="",u=!1){');
+ sub('Mn("Сумма","income-direct-edit","amount",Zt(y))+Mn("Дата","income-direct-edit","date",rt(a.date===He()?"Сегодня":Ct(a.date)))+(A?Mn("Счёт","income-direct-account","",rt(oo(a.accountId)))',
+ 'planRow206("amount","Изменить сумму, "+Ye(y),Ye(y),"pencil","fr-review-money","income-direct-edit")+planRow206("date","Изменить дату, "+Y(a.date===He()?"Сегодня":Ct(a.date)),Y(a.date===He()?"Сегодня":Ct(a.date)),"calendar","","income-direct-edit")+(A?planRow206("","Выбрать счёт, "+Y(oo(a.accountId)),Y(oo(a.accountId)),"account","fr-account","income-direct-account")');
  js+='\n'+incomeMenu205.toString()+'\n';
  css+=`
  #finrate .fr-screen:has(.income205[open]) :is(.frx-picks,.frx-actions){visibility:hidden}
