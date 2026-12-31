@@ -7,6 +7,19 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#e9ecf2">
+<script>
+(()=>{
+ const root=document.documentElement;
+ let choice='system';
+ try{choice=localStorage.getItem('finrate-env:experiment-open-ui:fr-look-theme')||choice}catch{}
+ const dark=choice==='dark'||(choice==='system'&&matchMedia('(prefers-color-scheme:dark)').matches);
+ const color=dark?'#17191f':'#e9ecf2';
+ root.style.colorScheme=dark?'dark':'light';
+ root.style.backgroundColor=color;
+ document.querySelector('meta[name=theme-color]').content=color;
+})();
+</script>
+<style>html.launching body{background:inherit!important}</style>
 <meta name="color-scheme" content="light dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'; style-src 'self' 'unsafe-inline'">
 <link rel="manifest" href="./manifest.webmanifest">
@@ -31,12 +44,12 @@ html.refresh-dark #refresh-cover{background:#17191f;color:#32353e}
 @keyframes sweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 @media(prefers-reduced-motion:reduce){#refresh-cover i::after{display:none}}
 </style>
-<script defer src="./boot-8f13a050edf84f06.js"></script>
+<script defer src="./boot-13a34d78fa3a10d2.js"></script>
 <script defer src="./compat.js"></script></head>
 <body>
 <div id="refresh-cover" role="status" aria-label="Обновляем FinRate"><div aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></div>
 <aside id="startup" role="status" style="position:fixed;inset:0;background:Canvas;color:CanvasText;padding:25vh 8vw;text-align:center;z-index:2147483647;font:18px system-ui;animation:appear 0s 5s backwards">FinRate загружается. Если запуск затянулся, проверьте интернет.<p><a href="./">Повторить загрузку</a></p>Записи не удаляются.</aside><style>@keyframes appear{from{visibility:hidden}to{visibility:visible}}</style>
-<div id="finrate" data-build="8f13a050edf84f06" data-release="0.2.0-review.209"><div class="fr-app">
+<div id="finrate" data-build="13a34d78fa3a10d2" data-release="0.2.0-review.210"><div class="fr-app">
 <section class="fr-update-banner" aria-labelledby="fr-update-title" hidden>
   <h2 id="fr-update-title">Обновление FinRate</h2>
   <p role="status"></p>
