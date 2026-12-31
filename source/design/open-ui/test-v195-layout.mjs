@@ -18,6 +18,7 @@ try{browser=await chromium.launch({executablePath:await binary.executablePath(),
    await p.getByRole('button',{name:'Назад',exact:true}).tap();
    await popup.waitFor();await p.keyboard.press('Escape');await popup.waitFor({state:'detached'});
    await p.locator('[data-number="4"]').tap();
+   const caption=p.locator(".frx-caption"),top=(await caption.boundingBox()).y;for(let i=0;i<8;i++)await p.locator('[data-number="9"]').tap();await p.waitForTimeout(180);assert.equal((await caption.boundingBox()).y,top);assert.ok((await p.locator(".frx-amount output").boundingBox()).width<=width-20);for(let i=0;i<8;i++)await p.locator("[data-number=backspace]").tap();
    const pick=p.locator('.frx-picks [data-step="0"]');
    await pick.click({delay:390});await popup.waitFor();
    await popup.locator('button').first().tap();
@@ -65,20 +66,13 @@ try{browser=await chromium.launch({executablePath:await binary.executablePath(),
    }
   }
   {
-   await menu.click();const gear=p.locator('[data-action=prefs209]');
+   await menu.click();const gear=p.locator('[data-prefs211]');
    await gear.waitFor();assert.equal(await p.locator(".fr-mode").count(),0);
    if(starts.length){
     await p.waitForTimeout(400);starts.push((await p.locator('.fr-menu-list .mode-items').boundingBox()).y);
     assert.ok(Math.max(...starts)-Math.min(...starts)<1,JSON.stringify(starts));
    }
-   await gear.click();const modal=p.locator('dialog.quick208[open]');await modal.waitFor();
-   assert.ok(await modal.evaluate(e=>e.matches(':modal')));
-   assert.equal(await modal.locator('[data-prefs-back]').count(),0);
-   assert.ok(await menu.isVisible());
-   await p.waitForTimeout(220);await p.mouse.click(3,3);
-   await modal.waitFor({state:'detached'});await gear.waitFor();
-   await gear.click();await modal.waitFor();assert.equal(await modal.locator('.handle200').count(),0);await p.keyboard.press('Escape');
-   await modal.waitFor({state:'detached'});await gear.waitFor();
+   await gear.click();await p.locator(".fr-menu-accordion[open] [data-action=system-settings]").waitFor();assert.equal(await p.locator("dialog[open]").count(),0);await gear.click();
   }
   assert.deepEqual(errors,[]);await ctx.close();console.log('Open UI layout',width,theme,'PASS');
  }
