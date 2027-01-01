@@ -1,3 +1,4 @@
+import {beta,updateBoot,updateClient,versionFiles} from './release-beta.mjs';
 import { readFile, readdir, mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,15 +25,7 @@ function isolateScript(name,original){
  return scoped===text?text:namespacePrelude+scoped+'\n})();\n';
 }
 
-export async function buildOpenUi195(outdir,{writeIndex=false,verifyIndex=true}={}){
- const files=new Map();
- for(const entry of await readdir(raw,{withFileTypes:true})){
-  assert.ok(entry.isFile(),'Unexpected directory in published source');
-  files.set(entry.name,await readFile(join(raw,entry.name)));
- }
- const originalRelease=JSON.parse(files.get('version.json'));
- assert.equal(originalRelease.release,'0.2.0-review.194');assert.equal(originalRelease.id,activeId);
- assert.equal(files.size,48,'Expected the complete 48-file static source');
+async function baseline213(files,motion210){
  let patch=patchEntry(files.get('app-'+activeId+'.js').toString(),files.get('styles-'+activeId+'.css').toString());
  const {patchSavings}=await import('./patch-savings-v195.mjs');patch=patchSavings(patch.js,patch.css);
  patch=(await import("./patch-v196.mjs")).refine(patch);
@@ -46,17 +39,39 @@ export async function buildOpenUi195(outdir,{writeIndex=false,verifyIndex=true}=
  patch=(await import("./patch-v205.mjs")).refine205(patch);
  patch=(await import("./patch-v208.mjs")).refine208(patch);
  patch=(await import("./patch-v209.mjs")).refine209(patch);
- const motion210=await import("./patch-v210.mjs");patch=motion210.refine210(patch);
+ patch=motion210.refine210(patch);
  patch=(await import("./patch-v211.mjs")).refine211(patch);
  patch=(await import("./patch-v212.mjs")).refine212(patch);
  patch=(await import("./patch-v213.mjs")).refine213(patch);
+ return patch;
+}
+export async function buildOpenUi195(outdir,{baseline=false,writeIndex=false,verifyIndex=true}={}){
+ const files=new Map();
+ for(const entry of await readdir(raw,{withFileTypes:true})){
+  assert.ok(entry.isFile(),'Unexpected directory in published source');
+  files.set(entry.name,await readFile(join(raw,entry.name)));
+ }
+ const originalRelease=JSON.parse(files.get('version.json'));
+ assert.equal(originalRelease.release,'0.2.0-review.194');assert.equal(originalRelease.id,activeId);
+ assert.equal(files.size,48,'Expected the complete 48-file static source');
+ const motion210=await import("./patch-v210.mjs");
+ const patch=await baseline213(files,motion210);
+ const prior=sha256(Buffer.from(patch.js+'\n'+patch.css)).slice(0,16);
+ assert.equal(prior,'a3bacca5f7fc43dc','Unexpected change to frozen 213');
  const bootKey="boot-"+activeId+".js";
- const bootText=files.get(bootKey).toString().replace("const fader=doc.dataset.faderChoice;","const fader='match';").replace("root.dataset.initialMode=lite?'lite':'full';","root.dataset.initialMode='lite';");
+ let bootText=files.get(bootKey).toString().replace("const fader=doc.dataset.faderChoice;","const fader='match';").replace("root.dataset.initialMode=lite?'lite':'full';","root.dataset.initialMode='lite';");
  assert.ok(bootText.includes("const fader='match';"));assert.ok(bootText.includes("root.dataset.initialMode='lite'"));
- const release={release:'0.2.0-review.213',id:sha256(Buffer.from(patch.js+'\n'+patch.css)).slice(0,16),changes:['Единый выбор подкатегорий и настройки категорий']};
+ if(!baseline){
+  for(const [name,bytes] of [...files])if(name.includes(activeId))
+   files.set(name.replace(activeId,prior),name.startsWith('app-')?Buffer.from(patch.js):name.startsWith('styles-')?Buffer.from(patch.css):name===bootKey?Buffer.from(bootText):bytes);
+  patch.js=updateClient(patch.js);
+  bootText=updateBoot(bootText);
+ }
+ const release=baseline?{release:'0.2.0-review.213',id:prior,changes:['Единый выбор подкатегорий и настройки категорий']}:
+ {...beta,id:sha256(Buffer.from(JSON.stringify(beta)+'\n'+bootText+'\n'+patch.js+'\n'+patch.css)).slice(0,16)};
  const rename=key=>key.replace(activeId,release.id);
  for(const [name,bytes] of [...files])if(name.includes(activeId))files.set(rename(name),name.startsWith('app-')?Buffer.from(patch.js):name.startsWith('styles-')?Buffer.from(patch.css):name===bootKey?Buffer.from(bootText):bytes);
- files.set('version.json',Buffer.from(JSON.stringify(release)+'\n'));
+ if(!baseline)versionFiles(files,release);else files.set('version.json',Buffer.from(JSON.stringify(release)+'\n'));
 
  for(const [name,bytes] of files){
   if(name.endsWith('.js')&&name!=='sw.js')files.set(name,Buffer.from(isolateScript(name,bytes.toString('utf8'))));
@@ -64,7 +79,7 @@ export async function buildOpenUi195(outdir,{writeIndex=false,verifyIndex=true}=
  const manifest=JSON.parse(files.get('manifest.webmanifest'));
  manifest.id=scopePath;manifest.name='FinRate · Open UI Experiment';manifest.short_name='FinRate Open UI';
  files.set('manifest.webmanifest',Buffer.from(JSON.stringify(manifest,null,2)+'\n'));
- const html=motion210.early210(files.get('index.html').toString().replaceAll(activeId,release.id).replace('data-previous="70e4222abf589239"','data-previous="'+activeId+'"').replace('0.2.0-review.194','0.2.0-review.213').replace('<html ','<html data-finrate-environment="experiment-open-ui" ').replace('<head>','<head>\n<meta name="robots" content="noindex,nofollow">').replace('<title>FinRate Full</title>','<title>FinRate · Open UI Experiment</title>'));
+ const html=motion210.early210(files.get('index.html').toString().replaceAll(activeId,release.id).replace('data-previous="70e4222abf589239"','data-previous="'+(baseline?activeId:prior)+'"').replace('0.2.0-review.194',release.release).replace('id="finrate"',baseline?'id="finrate"':'id="finrate" data-build-number="'+release.build+'"').replace('<html ','<html data-finrate-environment="experiment-open-ui" ').replace('<head>','<head>\n<meta name="robots" content="noindex,nofollow">').replace('<title>FinRate Full</title>','<title>FinRate · Open UI Experiment</title>'));
  assert.ok(html.includes('data-build="'+release.id+'"'));
  files.set('index.html',Buffer.from(html));
  // Existing Pages workflows copy this checked-in index after running the build.
