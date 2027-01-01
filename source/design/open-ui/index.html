@@ -1,0 +1,68 @@
+<!doctype html><html lang=ru><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>FinRate · Open UI</title>
+<style>
+*{box-sizing:border-box}body{background:#edf0f6;color:#18243a;font:16px system-ui;margin:0 auto;padding:24px 14px;max-width:470px;--accent:#ae4027;--wash:#ffede5}
+body.green{--accent:#00674f;--wash:#dbf6ed}
+header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:6px}
+small,a{color:#485d79;font-size:13px}h1{font-size:27px;letter-spacing:-1px;margin:22px 0 14px}
+section,nav,button{border:0;border-radius:24px;background:white;box-shadow:0 5px 16px #21325610}
+section{padding:19px;margin:14px 0}nav{background:#dfe5ee;padding:4px;position:relative}
+button{font:600 15px system-ui;min-height:44px;color:inherit;cursor:pointer;padding:0 14px}
+nav button{flex:1;z-index:1;background:none;box-shadow:none}
+nav:before{content:'';position:absolute;left:4px;width:calc(50% - 4px);height:44px;background:white;border-radius:24px;transition:transform .24s}
+.green nav:before{transform:translateX(100%)}
+[aria-pressed=true]{color:var(--accent)}
+#choices{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+#choices button[aria-pressed=true]{background:var(--accent);color:white;transform:scale(1.04)}
+#choices button{transition:transform .2s}
+output{display:block;text-align:center;color:var(--accent);font:bold 36px system-ui;margin:14px 0;font-variant-numeric:tabular-nums}
+#scale{position:relative;height:56px;background:var(--wash);border-radius:16px;overflow:hidden;box-shadow:inset 0 2px 6px #0001}
+i{position:absolute;width:2px;top:50%;background:var(--accent);transform:translateY(-50%);border-radius:4px}
+input[type=range]{width:100%;margin:0;height:56px;accent-color:var(--accent);cursor:pointer}
+label{display:flex;align-items:center;gap:6px;font-size:14px;min-height:44px}
+p{font-size:14px;line-height:1.45;color:#485d79;margin:8px 0}
+@media(prefers-reduced-motion:reduce){*,:before{transition:none!important;animation:none!important}}
+</style>
+<header><strong>FinRate</strong><small>OPEN UI　/　ДЕМО</small></header>
+<h1>Новая операция</h1>
+<nav aria-label="Тип операции"><button>Расход</button><button>Доход</button></nav>
+<section><footer><b>Категория</b><a href="https://github.com/21ar/open-ui/blob/main/guides/references/1222287268/DESIGN.md">Qalta ↗</a></footer>
+<div id=choices></div><small id=statusText aria-live=polite></small></section>
+<section><footer><b>Сумма</b><a href="https://github.com/21ar/open-ui/blob/main/guides/references/1876688200/DESIGN.md">CRED ↗</a></footer>
+<output for=amount></output><div id=scale aria-hidden=true></div>
+<input type=range id=amount min=100 max=10000 step=100 value=2500 aria-label="Сумма в рублях">
+<footer><small>100 ₽</small><small>10 000 ₽</small></footer>
+<label><input type=checkbox checked id=ruler> Показывать шкалу</label></section>
+<p>Попробуйте сменить тип операции, выбрать категорию и передвинуть ползунок. Отключите шкалу для сравнения.</p>
+<small>Учебный пример · Операции не сохраняются</small>
+<script type="module">
+import {formatEntryMoney} from '../../src/amount-pad.mjs'
+const $=s=>document.querySelector(s), types=[...document.querySelectorAll('nav button')], choices=$('#choices'), amount=$('#amount'), scale=$('#scale');
+let mode=0,selected=[0,0];
+function choose(j){
+ selected[mode]=j;
+ [...choices.children].forEach((b,k)=>{b.setAttribute('aria-pressed',j===k);b.textContent=(j===k?'✓ ':'')+b.dataset.name});
+ $('#statusText').textContent=types[mode].textContent+' · '+choices.children[j].dataset.name
+}
+function change(n){
+ mode=n;document.body.classList.toggle('green',!!n);
+ types.forEach((b,i)=>b.setAttribute('aria-pressed',i===n));
+ choices.replaceChildren();
+ (n?['Зарплата','Подарок','Прочее']:['Продукты','Транспорт','Кафе']).forEach((name,j)=>{
+ const b=document.createElement('button');b.dataset.name=name;b.onclick=()=>choose(j);choices.append(b);
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches)b.animate([{opacity:.25},{opacity:1}],{duration:170,delay:j*35,fill:'backwards'})
+ });choose(selected[n])
+}
+types.forEach((b,i)=>b.onclick=()=>change(i));change(0);
+function draw(){
+ const v=Number(amount.value);
+ $('output').textContent=formatEntryMoney(amount.value)+' ₽';
+ amount.setAttribute('aria-valuetext',$('output').textContent);
+ scale.replaceChildren();
+ for(let j=-16;j<=16;j++){
+ const t=document.createElement('i'),tick=v+j*100;if(tick<100||tick>10000)continue;
+ t.style.left=(50+j*3.1)+'%';t.style.height=(j===0?38:(tick%500?7:15)+12*Math.exp(-Math.abs(j)/4))+'px';
+ t.style.opacity=j===0?1:.45;t.style.width=j===0?'4px':'2px';scale.append(t)
+ }
+}
+amount.oninput=draw;draw();$('#ruler').onchange=e=>scale.hidden=!e.target.checked;
+</script></html>
