@@ -18,6 +18,6 @@ await p.mouse.move(x+w*.12,y+w*.5);await p.mouse.down();await p.waitForTimeout(7
 await p.mouse.move(x+w*.24,y+w*.23,{steps:6});await p.mouse.up();await p.waitForTimeout(410);
 assert.ok(await first.evaluate(el=>el.classList.contains('marked211')));
 await chart.locator('button').click();assert.equal(await first.innerText(),label);
-await chart.locator('circle').first().press('Enter');assert.match(await chart.innerText(),/%/);await chart.locator('button').click();await tap('[data-month-side=income]');assert.ok(await chart.locator('circle').count());await tap('[data-month-side=expense]');await tap('[data-section-action=month-reports]');assert.equal(await month.count(),0);assert.ok((await p.locator('body').innerText()).includes(start));assert.deepEqual(errors,[])
+await chart.locator('circle').first().press('Enter');assert.match(await chart.innerText(),/%/);await chart.locator('button').click();await tap('[data-month-side=income]');assert.ok(await chart.locator('circle').count());await tap('[data-month-side=expense]');await tap('[data-section-action=month-reports]');assert.equal(await month.count(),0);assert.ok((await p.locator('body').innerText()).includes(start));assert.ok(await p.locator('.track217').count());assert.deepEqual(errors,[])
  }
 }finally{await browser.close();server.close()}
