@@ -41,7 +41,7 @@ try{
  const originalStorage=await pages[0].evaluate(()=>Object.fromEntries(Object.entries(localStorage)));
  const p=await ctx.newPage();p.on('pageerror',e=>errors.push('lab '+e.message));
  await p.goto(origin+lab+'?demo=1');await visible(p,'.frx-pad');await controller(p,lab);
- assert.equal(await p.locator('#finrate').getAttribute('data-release'),'0.3.0-beta.1');
+ assert.equal(await p.locator('#finrate').getAttribute('data-release'),'0.3.0-beta.2');
  const demoBefore=(await records(p,[labDemo]))[labDemo];
  // A hold selects the target even when starting on the opposite side.
  const expense=p.locator('.frx-switch [data-kind=expense]');
@@ -127,6 +127,6 @@ try{
  const reset=(await records(p,[labDemo]))[labDemo];assert.notEqual(active(reset).vault.datasetId,active(demoAfter).vault.datasetId);
  assert.deepEqual((await records(normal,[labOrdinary]))[labOrdinary],normalBefore);
  assert.deepEqual(await records(normal,ordinaryNames),before);assert.deepEqual(errors,[]);
- console.log('Open UI beta 1 (214): actual quick-entry save once, cancellation, demo/normal databases, main/review/legacy ledger isolation, scoped settings/caches/manifest, offline reload, Lite plans and demo reset PASS');
+ console.log('Open UI beta 2 (215): actual quick-entry save once, cancellation, demo/normal databases, main/review/legacy ledger isolation, scoped settings/caches/manifest, offline reload, Lite plans and demo reset PASS');
 }finally{await browser?.close();server.close();}
 

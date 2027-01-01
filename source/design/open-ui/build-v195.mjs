@@ -45,7 +45,7 @@ async function baseline213(files,motion210){
  patch=(await import("./patch-v213.mjs")).refine213(patch);
  return patch;
 }
-export async function buildOpenUi195(outdir,{baseline=false,writeIndex=false,verifyIndex=true}={}){
+export async function buildOpenUi195(outdir,{baseline=false,previousBeta=false,writeIndex=false,verifyIndex=true}={}){
  const files=new Map();
  for(const entry of await readdir(raw,{withFileTypes:true})){
   assert.ok(entry.isFile(),'Unexpected directory in published source');
@@ -61,14 +61,28 @@ export async function buildOpenUi195(outdir,{baseline=false,writeIndex=false,ver
  const bootKey="boot-"+activeId+".js";
  let bootText=files.get(bootKey).toString().replace("const fader=doc.dataset.faderChoice;","const fader='match';").replace("root.dataset.initialMode=lite?'lite':'full';","root.dataset.initialMode='lite';");
  assert.ok(bootText.includes("const fader='match';"));assert.ok(bootText.includes("root.dataset.initialMode='lite'"));
+ const oldBeta={
+ release:'0.3.0-beta.1',build:214,
+ changes:['FinRate 0.3.0 Beta 1 · сборка 214','Облегчённый интерфейс и единый выбор подкатегорий. Данные остаются на устройстве.']
+};
+ const version=previousBeta?oldBeta:beta;
+ const idFor=v=>sha256(Buffer.from(JSON.stringify(v)+'\n'+bootText+'\n'+patch.js+'\n'+patch.css)).slice(0,16);
+ let previous=prior;
  if(!baseline){
   for(const [name,bytes] of [...files])if(name.includes(activeId))
    files.set(name.replace(activeId,prior),name.startsWith('app-')?Buffer.from(patch.js):name.startsWith('styles-')?Buffer.from(patch.css):name===bootKey?Buffer.from(bootText):bytes);
   patch.js=updateClient(patch.js);
   bootText=updateBoot(bootText);
+  if(!previousBeta){
+   previous=idFor(oldBeta);
+   assert.equal(previous,'fb2cb935daca32b3');
+   for(const [name,bytes] of [...files])if(name.includes(activeId))
+    files.set(name.replace(activeId,previous),name.startsWith('app-')?Buffer.from(patch.js):name.startsWith('styles-')?Buffer.from(patch.css):name===bootKey?Buffer.from(bootText):bytes);
+   (await import("./patch-v215.mjs")).refine215(patch);
+  }
  }
  const release=baseline?{release:'0.2.0-review.213',id:prior,changes:['Единый выбор подкатегорий и настройки категорий']}:
- {...beta,id:sha256(Buffer.from(JSON.stringify(beta)+'\n'+bootText+'\n'+patch.js+'\n'+patch.css)).slice(0,16)};
+ {...version,id:idFor(version)};
  const rename=key=>key.replace(activeId,release.id);
  for(const [name,bytes] of [...files])if(name.includes(activeId))files.set(rename(name),name.startsWith('app-')?Buffer.from(patch.js):name.startsWith('styles-')?Buffer.from(patch.css):name===bootKey?Buffer.from(bootText):bytes);
  if(!baseline)versionFiles(files,release);else files.set('version.json',Buffer.from(JSON.stringify(release)+'\n'));
@@ -79,7 +93,7 @@ export async function buildOpenUi195(outdir,{baseline=false,writeIndex=false,ver
  const manifest=JSON.parse(files.get('manifest.webmanifest'));
  manifest.id=scopePath;manifest.name='FinRate · Open UI Experiment';manifest.short_name='FinRate Open UI';
  files.set('manifest.webmanifest',Buffer.from(JSON.stringify(manifest,null,2)+'\n'));
- const html=motion210.early210(files.get('index.html').toString().replaceAll(activeId,release.id).replace('data-previous="70e4222abf589239"','data-previous="'+(baseline?activeId:prior)+'"').replace('0.2.0-review.194',release.release).replace('id="finrate"',baseline?'id="finrate"':'id="finrate" data-build-number="'+release.build+'"').replace('<html ','<html data-finrate-environment="experiment-open-ui" ').replace('<head>','<head>\n<meta name="robots" content="noindex,nofollow">').replace('<title>FinRate Full</title>','<title>FinRate · Open UI Experiment</title>'));
+ const html=motion210.early210(files.get('index.html').toString().replaceAll(activeId,release.id).replace('data-previous="70e4222abf589239"','data-previous="'+(baseline?activeId:previous)+'"').replace('0.2.0-review.194',release.release).replace('id="finrate"',baseline?'id="finrate"':'id="finrate" data-build-number="'+release.build+'"').replace('<html ','<html data-finrate-environment="experiment-open-ui" ').replace('<head>','<head>\n<meta name="robots" content="noindex,nofollow">').replace('<title>FinRate Full</title>','<title>FinRate · Open UI Experiment</title>'));
  assert.ok(html.includes('data-build="'+release.id+'"'));
  files.set('index.html',Buffer.from(html));
  // Existing Pages workflows copy this checked-in index after running the build.
