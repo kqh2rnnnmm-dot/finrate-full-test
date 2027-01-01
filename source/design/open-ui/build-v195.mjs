@@ -45,7 +45,7 @@ async function baseline213(files,motion210){
  patch=(await import("./patch-v213.mjs")).refine213(patch);
  return patch;
 }
-export async function buildOpenUi195(outdir,{baseline=false,previousBeta=false,writeIndex=false,verifyIndex=true}={}){
+export async function buildOpenUi195(outdir,{baseline=false,previous215=false,previousBeta=false,writeIndex=false,verifyIndex=true}={}){
  const files=new Map();
  for(const entry of await readdir(raw,{withFileTypes:true})){
   assert.ok(entry.isFile(),'Unexpected directory in published source');
@@ -65,7 +65,11 @@ export async function buildOpenUi195(outdir,{baseline=false,previousBeta=false,w
  release:'0.3.0-beta.1',build:214,
  changes:['FinRate 0.3.0 Beta 1 · сборка 214','Облегчённый интерфейс и единый выбор подкатегорий. Данные остаются на устройстве.']
 };
- const version=previousBeta?oldBeta:beta;
+ const beta215={
+ release:'0.3.0-beta.2',build:215,
+ changes:['FinRate 0.3.0 Beta 2 · сборка 215','Категории, фильтры и подсказки.']
+};
+ const version=previousBeta?oldBeta:previous215?beta215:beta;
  const idFor=v=>sha256(Buffer.from(JSON.stringify(v)+'\n'+bootText+'\n'+patch.js+'\n'+patch.css)).slice(0,16);
  let previous=prior;
  if(!baseline){
@@ -79,6 +83,13 @@ export async function buildOpenUi195(outdir,{baseline=false,previousBeta=false,w
    for(const [name,bytes] of [...files])if(name.includes(activeId))
     files.set(name.replace(activeId,previous),name.startsWith('app-')?Buffer.from(patch.js):name.startsWith('styles-')?Buffer.from(patch.css):name===bootKey?Buffer.from(bootText):bytes);
    (await import("./patch-v215.mjs")).refine215(patch);
+   if(!previous215){
+   previous=idFor(beta215);
+   assert.equal(previous,'6b74b9a2977901a0');
+   for(const [name,bytes] of [...files])if(name.includes(activeId))
+    files.set(name.replace(activeId,previous),name.startsWith('app-')?Buffer.from(patch.js):name.startsWith('styles-')?Buffer.from(patch.css):name===bootKey?Buffer.from(bootText):bytes);
+   (await import("./patch-v216.mjs")).refine216(patch);
+   }
   }
  }
  const release=baseline?{release:'0.2.0-review.213',id:prior,changes:['Единый выбор подкатегорий и настройки категорий']}:

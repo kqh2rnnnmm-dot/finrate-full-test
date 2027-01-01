@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 export const beta = {
- release:'0.3.0-beta.2',build:215,
- changes:['FinRate 0.3.0 Beta 2 · сборка 215','Категории, фильтры и подсказки.']
+ release:'0.3.0-beta.3',build:216,
+ changes:['FinRate 0.3.0 Beta 3 · сборка 216','Выбор месяца и интерактивные диаграммы.']
 };
 // Earlier clients only recognise review.N. Keep their discovery endpoint.
 export function versionFiles(files,release){
