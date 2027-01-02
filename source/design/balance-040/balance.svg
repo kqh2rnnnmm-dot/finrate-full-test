@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1116" height="582" viewBox="0 0 1116 582" font-family="Inter, Arial, sans-serif" fill="#f3f5fa">
+<g transform="translate(0,0)">
+<rect x="0" y="0" width="360" height="582" rx="30" fill="#17191f"/>
+<text x="180" y="51" font-size="22" font-weight="650" fill="#f3f5fa" text-anchor="middle">Начальный остаток</text>
+<path d="M34 34l-9 9 9 9" stroke="#f3f5fa" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="17" y="107" font-size="22" font-weight="650" fill="#f3f5fa" text-anchor="start">Сколько денег сейчас?</text>
+<text x="17" y="139" font-size="16" font-weight="400" fill="#abb3c2" text-anchor="start">Сложите наличные и свои деньги</text>
+<text x="17" y="162" font-size="16" font-weight="400" fill="#abb3c2" text-anchor="start">на картах, включая отложенные.</text>
+<text x="17" y="185" font-size="16" font-weight="400" fill="#abb3c2" text-anchor="start">Кредитный лимит не учитывайте.</text>
+<text x="26" y="234" font-size="15" font-weight="550" fill="#abb3c2" text-anchor="start">Всего денег</text>
+<rect x="14" y="246" width="332" height="58" rx="21" fill="#323743"/>
+<text x="30" y="283" font-size="22" font-weight="550" fill="#f3f5fa" text-anchor="start">100 000 ₽</text>
+<rect x="14" y="328" width="332" height="92" rx="22" fill="#292c33"/>
+<text x="30" y="362" font-size="15" font-weight="500" fill="#abb3c2" text-anchor="start">Из них в целях</text>
+<text x="330" y="362" font-size="16" font-weight="600" fill="#f3f5fa" text-anchor="end">20 000 ₽</text>
+<text x="30" y="395" font-size="15" font-weight="500" fill="#abb3c2" text-anchor="start">Доступно</text>
+<text x="330" y="395" font-size="16" font-weight="600" fill="#f3f5fa" text-anchor="end">80 000 ₽</text>
+<text x="180" y="459" font-size="15" font-weight="450" fill="#abb3c2" text-anchor="middle">Уже записанные операции учтены</text>
+<rect x="14" y="480" width="332" height="54" rx="22" fill="#096ad4"/>
+<text x="180" y="514" font-size="18" font-weight="600" fill="#f3f5fa" text-anchor="middle">Начать учёт</text>
+<text x="180" y="562" font-size="16" font-weight="550" fill="#a6cfff" text-anchor="middle">На начало учёта</text>
+</g>
+<g transform="translate(378,0)">
+<rect x="0" y="0" width="360" height="582" rx="30" fill="#17191f"/>
+<text x="180" y="51" font-size="22" font-weight="650" fill="#f3f5fa" text-anchor="middle">Сводка</text>
+<rect x="296" y="20" width="48" height="48" rx="20" fill="#292c33"/>
+<rect x="310" y="39" width="20" height="2" rx="1" fill="#fff"/>
+<rect x="310" y="47" width="20" height="2" rx="1" fill="#fff"/>
+<rect x="14" y="86" width="332" height="206" rx="24" fill="#292c33"/>
+<text x="30" y="120" font-size="17" font-weight="500" fill="#abb3c2" text-anchor="start">Доступно сейчас</text>
+<text x="30" y="166" font-size="36" font-weight="650" fill="#f3f5fa" text-anchor="start">80 000 ₽</text>
+<path d="M319 112l6 6-6 6" stroke="#aab2bf" stroke-width="2.8" fill="none" stroke-linecap="round"/>
+<rect x="30" y="188" width="300" height="1" rx="0" fill="#484c54"/>
+<text x="30" y="222" font-size="15" font-weight="500" fill="#abb3c2" text-anchor="start">Всего денег</text>
+<text x="330" y="222" font-size="16" font-weight="600" fill="#f3f5fa" text-anchor="end">100 000 ₽</text>
+<text x="30" y="259" font-size="15" font-weight="500" fill="#abb3c2" text-anchor="start">В накоплениях</text>
+<text x="330" y="259" font-size="16" font-weight="600" fill="#f3f5fa" text-anchor="end">20 000 ₽</text>
+<text x="17" y="337" font-size="21" font-weight="600" fill="#f3f5fa" text-anchor="start">Январь 2027</text>
+<rect x="14" y="355" width="332" height="136" rx="24" fill="#292c33"/>
+<text x="30" y="389" font-size="15" font-weight="500" fill="#abb3c2" text-anchor="start">Доходы</text>
+<text x="330" y="389" font-size="16" font-weight="600" fill="#f3f5fa" text-anchor="end">30 000 ₽</text>
+<text x="30" y="424" font-size="15" font-weight="500" fill="#abb3c2" text-anchor="start">Расходы</text>
+<text x="330" y="424" font-size="16" font-weight="600" fill="#f3f5fa" text-anchor="end">12 000 ₽</text>
+<rect x="30" y="439" width="300" height="1" rx="0" fill="#484c54"/>
+<text x="30" y="470" font-size="15" font-weight="500" fill="#abb3c2" text-anchor="start">Доходы минус расходы</text>
+<text x="330" y="470" font-size="16" font-weight="600" fill="#f3f5fa" text-anchor="end">18 000 ₽</text>
+<rect x="14" y="505" width="332" height="60" rx="21" fill="#292c33"/>
+<text x="31" y="541" font-size="17" font-weight="600" fill="#f3f5fa" text-anchor="start">Подробности месяца</text>
+<path d="M319 529l6 6-6 6" stroke="#abb3c2" stroke-width="2.8" fill="none" stroke-linecap="round"/>
+</g>
+<g transform="translate(756,0)">
+<rect x="0" y="0" width="360" height="582" rx="30" fill="#17191f"/>
+<text x="180" y="51" font-size="22" font-weight="650" fill="#f3f5fa" text-anchor="middle">На отпуск</text>
+<path d="M34 34l-9 9 9 9" stroke="#f3f5fa" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="14" y="86" width="332" height="166" rx="24" fill="#292c33"/>
+<text x="30" y="120" font-size="16" font-weight="500" fill="#abb3c2" text-anchor="start">Накоплено</text>
+<text x="30" y="162" font-size="31" font-weight="650" fill="#f3f5fa" text-anchor="start">20 000 ₽</text>
+<rect x="30" y="182" width="300" height="12" rx="6" fill="#474f5f"/>
+<rect x="30" y="182" width="120" height="12" rx="6" fill="#4fc4ab"/>
+<text x="30" y="230" font-size="15" font-weight="500" fill="#abb3c2" text-anchor="start">Цель</text>
+<text x="330" y="230" font-size="16" font-weight="600" fill="#f3f5fa" text-anchor="end">50 000 ₽</text>
+<rect x="14" y="280" width="332" height="60" rx="21" fill="#292c33"/>
+<text x="31" y="316" font-size="17" font-weight="600" fill="#f3f5fa" text-anchor="start">Пополнить накопление</text>
+<path d="M319 304l6 6-6 6" stroke="#abb3c2" stroke-width="2.8" fill="none" stroke-linecap="round"/>
+<rect x="14" y="352" width="332" height="60" rx="21" fill="#292c33"/>
+<text x="31" y="388" font-size="17" font-weight="600" fill="#f3f5fa" text-anchor="start">Потратить из накопления</text>
+<path d="M319 376l6 6-6 6" stroke="#abb3c2" stroke-width="2.8" fill="none" stroke-linecap="round"/>
+<rect x="14" y="424" width="332" height="60" rx="21" fill="#292c33"/>
+<text x="31" y="460" font-size="17" font-weight="600" fill="#f3f5fa" text-anchor="start">Вернуть в доступные деньги</text>
+<path d="M319 448l6 6-6 6" stroke="#abb3c2" stroke-width="2.8" fill="none" stroke-linecap="round"/>
+<text x="22" y="527" font-size="15" font-weight="400" fill="#abb3c2" text-anchor="start">При возврате общая сумма денег</text>
+<text x="22" y="549" font-size="15" font-weight="400" fill="#abb3c2" text-anchor="start">останется прежней.</text>
+</g></svg>
