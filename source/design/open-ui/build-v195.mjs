@@ -45,7 +45,7 @@ async function baseline213(files,motion210){
  patch=(await import("./patch-v213.mjs")).refine213(patch);
  return patch;
 }
-export async function buildOpenUi195(outdir,{baseline=false,previous217=false,previous216=false,previous215=false,previousBeta=false,writeIndex=false,verifyIndex=true}={}){
+export async function buildOpenUi195(outdir,{baseline=false,previous218=false,previous217=false,previous216=false,previous215=false,previousBeta=false,writeIndex=false,verifyIndex=true}={}){
  const files=new Map();
  for(const entry of await readdir(raw,{withFileTypes:true})){
   assert.ok(entry.isFile(),'Unexpected directory in published source');
@@ -77,7 +77,16 @@ export async function buildOpenUi195(outdir,{baseline=false,previous217=false,pr
  release:'0.3.0-beta.4',build:217,
  changes:['FinRate 0.3.0 Beta 4 · сборка 217','Анализ месяца, выбор периода и диаграммы.']
 };
- const version=previous217?beta217:previousBeta?oldBeta:previous215?beta215:previous216?beta216:beta;
+ const beta218={
+ release:'0.3.0-beta.5',build:218,
+ changes:['В «Сводке» стали крупнее диаграммы и карточки. Изменились ввод названий и просмотр обновлений.'],
+ details:['В «Подробностях месяца» долю крупнейшей категории видно в центре кольца. Листать экран можно прямо по диаграмме.',
+ 'В «Анализе месяца» у каждой категории своя карточка. Широкая полоса показывает потраченную часть плана, розовый участок — перерасход.',
+ 'В сравнении месяцев изменение в рублях и процентах показано на разных строках.',
+ 'При вводе названия категории или подкатегории поле остаётся на месте, пока открывается клавиатура.',
+ 'Перед установкой можно прочитать описание обновления. Если выбрали «Позже», вернитесь в «Настройки и помощь» и откройте «Обновление приложения».']
+};
+ const version=previous218?beta218:previous217?beta217:previousBeta?oldBeta:previous215?beta215:previous216?beta216:beta;
  const idFor=v=>sha256(Buffer.from(JSON.stringify(v)+'\n'+bootText+'\n'+patch.js+'\n'+patch.css)).slice(0,16);
  let previous=prior;
  if(!baseline){
@@ -109,6 +118,13 @@ export async function buildOpenUi195(outdir,{baseline=false,previous217=false,pr
    for(const [name,bytes] of [...files])if(name.includes(activeId))
     files.set(name.replace(activeId,previous),name.startsWith('app-')?Buffer.from(patch.js):name.startsWith('styles-')?Buffer.from(patch.css):name===bootKey?Buffer.from(bootText):bytes);
    (await import("./patch-v218.mjs")).refine218(patch);
+   if(!previous218){
+   previous=idFor(beta218);
+   assert.equal(previous,'7e0824868e917fb2');
+   for(const [name,bytes] of [...files])if(name.includes(activeId))
+    files.set(name.replace(activeId,previous),name.startsWith('app-')?Buffer.from(patch.js):name.startsWith('styles-')?Buffer.from(patch.css):name===bootKey?Buffer.from(bootText):bytes);
+   (await import("./patch-v219.mjs")).refine219(patch);
+   }
    }
    }
    }

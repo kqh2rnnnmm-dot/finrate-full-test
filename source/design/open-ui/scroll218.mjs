@@ -28,8 +28,22 @@ assert.equal(await first.innerText(),label)
 }
 await chart.evaluate(el=>el.closest('.np-body').scrollTop=0);
 await p.waitForTimeout(300);
-await touch('touchStart',.5,.12);await touch('touchMove',.38,.14);await touch('touchMove',.18,.3);await touch('touchEnd');await p.waitForTimeout(420);
+await touch('touchStart',.12,.5);await p.waitForTimeout(440);
+assert.equal(await chart.locator('.lift219').count(),1);
+const picked=await chart.innerText();
+for(let j=1;j<=8;j++)await touch('touchMove',.12+j*.02,.50-j*.04);
+await touch('touchEnd');await p.waitForTimeout(400);
+assert.notEqual(await chart.innerText(),picked);
 assert.notEqual(await first.innerText(),label);
+assert.equal(await chart.evaluate(el=>el.closest('.np-body').scrollTop),0);
+const held=await chart.innerText();
+await touch('touchStart',.88,.5);await touch('touchMove',.88,.25);await touch('touchMove',.88,.1);await touch('touchEnd');await p.waitForTimeout(450);
+assert.ok(await chart.evaluate(el=>el.closest('.np-body').scrollTop)>0);
+assert.equal(await chart.innerText(),held);
+await chart.locator('button').tap();await p.waitForTimeout(360);
+await chart.evaluate(el=>el.closest('.np-body').scrollTop=0);
+await touch('touchStart',.12,.5);await touch('touchEnd');await p.waitForTimeout(420);
+assert.equal(await chart.locator('.lift219').count(),1);
 assert.deepEqual(errors,[]);
 }
 }finally{await browser.close();server.close()}
