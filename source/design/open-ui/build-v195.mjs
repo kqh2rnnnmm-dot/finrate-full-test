@@ -45,7 +45,7 @@ async function baseline213(files,motion210){
  patch=(await import("./patch-v213.mjs")).refine213(patch);
  return patch;
 }
-export async function buildOpenUi195(outdir,{baseline=false,previous218=false,previous217=false,previous216=false,previous215=false,previousBeta=false,writeIndex=false,verifyIndex=true}={}){
+export async function buildOpenUi195(outdir,{baseline=false,previous219=false,previous218=false,previous217=false,previous216=false,previous215=false,previousBeta=false,writeIndex=false,verifyIndex=true}={}){
  const files=new Map();
  for(const entry of await readdir(raw,{withFileTypes:true})){
   assert.ok(entry.isFile(),'Unexpected directory in published source');
@@ -86,7 +86,14 @@ export async function buildOpenUi195(outdir,{baseline=false,previous218=false,pr
  'При вводе названия категории или подкатегории поле остаётся на месте, пока открывается клавиатура.',
  'Перед установкой можно прочитать описание обновления. Если выбрали «Позже», вернитесь в «Настройки и помощь» и откройте «Обновление приложения».']
 };
- const version=previous218?beta218:previous217?beta217:previousBeta?oldBeta:previous215?beta215:previous216?beta216:beta;
+ const rc219={
+ release:'0.3.0-rc.1',build:219,
+ changes:['В «Подробностях месяца» стало удобнее выбирать категории на диаграмме. Заголовки экранов больше не сдвигаются в конце перехода.'],
+ details:['Проведите вверх или вниз по диаграмме, чтобы прокрутить страницу.',
+ 'Удерживайте цветной сектор и ведите пальцем по кольцу. Выбранная часть станет крупнее, а её карточка поднимется вверх. После отпускания выбор сохранится.',
+ 'По-прежнему можно выбрать категорию коротким касанием. Нажмите в центр кольца, чтобы снять выделение.']
+};
+ const version=previous219?rc219:previous218?beta218:previous217?beta217:previousBeta?oldBeta:previous215?beta215:previous216?beta216:beta;
  const idFor=v=>sha256(Buffer.from(JSON.stringify(v)+'\n'+bootText+'\n'+patch.js+'\n'+patch.css)).slice(0,16);
  let previous=prior;
  if(!baseline){
@@ -124,6 +131,13 @@ export async function buildOpenUi195(outdir,{baseline=false,previous218=false,pr
    for(const [name,bytes] of [...files])if(name.includes(activeId))
     files.set(name.replace(activeId,previous),name.startsWith('app-')?Buffer.from(patch.js):name.startsWith('styles-')?Buffer.from(patch.css):name===bootKey?Buffer.from(bootText):bytes);
    (await import("./patch-v219.mjs")).refine219(patch);
+   if(!previous219){
+   previous=idFor(rc219);
+   assert.equal(previous,'851e266c6948a303');
+   for(const [name,bytes] of [...files])if(name.includes(activeId))
+    files.set(name.replace(activeId,previous),name.startsWith('app-')?Buffer.from(patch.js):name.startsWith('styles-')?Buffer.from(patch.css):name===bootKey?Buffer.from(bootText):bytes);
+   (await import("./patch-v220.mjs")).refine220(patch);
+   }
    }
    }
    }
