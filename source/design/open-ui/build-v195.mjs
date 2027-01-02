@@ -45,7 +45,7 @@ async function baseline213(files,motion210){
  patch=(await import("./patch-v213.mjs")).refine213(patch);
  return patch;
 }
-export async function buildOpenUi195(outdir,{baseline=false,previous219=false,previous218=false,previous217=false,previous216=false,previous215=false,previousBeta=false,writeIndex=false,verifyIndex=true}={}){
+export async function buildOpenUi195(outdir,{baseline=false,previous220=false,previous219=false,previous218=false,previous217=false,previous216=false,previous215=false,previousBeta=false,writeIndex=false,verifyIndex=true}={}){
  const files=new Map();
  for(const entry of await readdir(raw,{withFileTypes:true})){
   assert.ok(entry.isFile(),'Unexpected directory in published source');
@@ -93,7 +93,12 @@ export async function buildOpenUi195(outdir,{baseline=false,previous219=false,pr
  'Удерживайте цветной сектор и ведите пальцем по кольцу. Выбранная часть станет крупнее, а её карточка поднимется вверх. После отпускания выбор сохранится.',
  'По-прежнему можно выбрать категорию коротким касанием. Нажмите в центр кольца, чтобы снять выделение.']
 };
- const version=previous219?rc219:previous218?beta218:previous217?beta217:previousBeta?oldBeta:previous215?beta215:previous216?beta216:beta;
+ const stable220={
+ release:'0.3.0',build:220,
+ changes:['В «Сводке» обновили диаграмму доходов и расходов.'],
+ details:['Если за месяц записаны только расходы или только доходы, столбик теперь закруглён с обеих сторон. Когда есть и доходы, и расходы, между ними остаётся ровная граница.']
+};
+ const version=previous220?stable220:previous219?rc219:previous218?beta218:previous217?beta217:previousBeta?oldBeta:previous215?beta215:previous216?beta216:beta;
  const idFor=v=>sha256(Buffer.from(JSON.stringify(v)+'\n'+bootText+'\n'+patch.js+'\n'+patch.css)).slice(0,16);
  let previous=prior;
  if(!baseline){
@@ -137,6 +142,13 @@ export async function buildOpenUi195(outdir,{baseline=false,previous219=false,pr
    for(const [name,bytes] of [...files])if(name.includes(activeId))
     files.set(name.replace(activeId,previous),name.startsWith('app-')?Buffer.from(patch.js):name.startsWith('styles-')?Buffer.from(patch.css):name===bootKey?Buffer.from(bootText):bytes);
    (await import("./patch-v220.mjs")).refine220(patch);
+   if(!previous220){
+   previous=idFor(stable220);
+   assert.equal(previous,'660c8e1a289ccdb1');
+   for(const [name,bytes] of [...files])if(name.includes(activeId))
+    files.set(name.replace(activeId,previous),name.startsWith('app-')?Buffer.from(patch.js):name.startsWith('styles-')?Buffer.from(patch.css):name===bootKey?Buffer.from(bootText):bytes);
+   (await import("./patch-v221.mjs")).refine221(patch);
+   }
    }
    }
    }
